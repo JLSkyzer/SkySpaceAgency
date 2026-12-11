@@ -319,6 +319,15 @@ parachutes.
   4. optional entry burn, sized by the heating model and the heat guard (2026-10-30);
   5. aerodynamic descent steered to the point (grid fins if any);
   6. landing burn with terminal guidance (reuse `TerminalGuidance`, `FinalDescent` and the legs).
+- **The boostback is optional, and has no fixed direction** (user's question, 2026-12-11). The guidance first
+  predicts where the booster comes down with no burn, then picks:
+  - point behind that impact, back towards the launch site: boostback (flip, burn backwards);
+  - point close to it (a barge downrange, the Falcon 9 drone-ship case): no boostback at all, only the entry burn,
+    steering and landing burn;
+  - point beyond it: a short forward burn, without reversing. It pushes the booster towards the upper stage, so the
+    clearance checks above matter even more here; wait for distance first.
+  R3's return budget follows the same case: a downrange point costs little, which leaves more to the upper stage.
+  K2-D2's solver (`BoostBackBurn.SolveByDirection`) already accepts a negative size for a target ahead.
 - **Before starting**, refuse with numbers when the booster cannot make it:
   - Δv, with a margin;
   - TWR;
