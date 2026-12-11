@@ -343,6 +343,12 @@ parachutes.
   - Where they do not, cast our own rays downwards (several around the footprint, ignoring the vessel itself), as a
     deck is small and a single central ray can fall past its edge.
   - Today the descent simulation uses the terrain height at coordinates (`GetAltitudeFromTerrain`), relief only.
+- **The game's heat difficulty applies to Return too** (user's question, 2026-12-11). Land already reads it
+  (`DescentContext.ReadGameHeat`, `Heating/GameHeat.cs`: `HeatEnabled`, `HeatPartDestruction`, `HeatScaling`, and the
+  no-thermodynamics cheat): heat off means nothing to plan and no heat guard; destruction off means the heating is still
+  predicted and logged with a warning, but it neither refuses nor costs Δv. Return must use the **same policy object**
+  (`GameHeatPolicy`) for its entry burn, its heat guard and its refusal check, never a second reading of those options:
+  with heat off the entry burn is skipped (it only costs fuel), and the budget on the tab says why.
 - **Before starting**, refuse with numbers when the booster cannot make it:
   - Δv, with a margin;
   - TWR;
