@@ -6,9 +6,10 @@ namespace SkySpaceAgency.AppUI
     /// <summary>
     /// RETURN (docs/design/ui/return.png): booster recovery. There is no Return pilot yet (roadmap
     /// docs/superpowers/roadmap-booster-return-video-scripting.md, after the transfers, the K2-D2 pull
-    /// requests and the new interface), so this page is the mockup's layout with every control
-    /// disabled, a "Planned" badge and a message that says so. It has no settings: nothing here is
-    /// saved, and nothing flies.
+    /// requests and the new interface), so this page is the mockup's layout with a "Planned" badge and a
+    /// message that says so. Only the "Return point" box is live (return points, R1: ReturnPlacesBlock): the
+    /// places and each rocket's choice are saved in their own file (&lt;mod&gt;/places/places.json), not as
+    /// settings, and nothing flies. Every other control is disabled.
     /// </summary>
     public class ReturnTab : AppTab
     {
@@ -17,7 +18,7 @@ namespace SkySpaceAgency.AppUI
         public override string Label => "Return";
         public override string Badge => "Planned";
 
-        public const string PlannedMessage = "Planned: no Return pilot yet, nothing here flies";
+        public const string PlannedMessage = "Planned: the return point is saved, nothing flies yet";
         public const string ActionNote = "Planned: booster recovery, after the transfers and rendezvous work";
 
         public static readonly string[] Phases = { "Separation", "Clearance", "Flip", "Boostback", "Entry burn", "Landing burn", "Landed" };
@@ -36,8 +37,9 @@ namespace SkySpaceAgency.AppUI
         public Label StageTitle { get; private set; }
         public Label StageDetail { get; private set; }
         public Label FoundText { get; private set; }
-        public Label PointTitle { get; private set; }
-        public Label PointDetail { get; private set; }
+        public ReturnPlacesBlock Places { get; private set; }
+        public Label PointTitle => Places?.Title;
+        public Label PointDetail => Places?.Detail;
         public ReturnProfileView ProfileView { get; private set; }
         public IReadOnlyList<VisualElement> DisabledControls => _disabled;
 
@@ -64,18 +66,9 @@ namespace SkySpaceAgency.AppUI
             found.Add(FoundText);
             booster.Add(Disable(found));
 
-            booster.Add(Ui.Label("Return point", "ssa-field__label"));
-            var point = Ui.Box("ssa-return-box", "ssa-return-box--gold");
-            PointTitle = Ui.Label("Landing pad or waypoint", "ssa-return-box__title");
-            PointDetail = Ui.Label("latitude · longitude · distance from the pad", "ssa-return-box__detail");
-            point.Add(PointTitle);
-            point.Add(PointDetail);
-            booster.Add(Disable(point));
-
-            var buttons = new AppButtonRow();
-            Disable(buttons.Add("Pick on map", null));
-            Disable(buttons.Add("Coordinates", null));
-            booster.Add(buttons);
+            // The live part: the places list, the box, the ways to get a place (return points, R1).
+            Places = new ReturnPlacesBlock(Context);
+            booster.Add(Places);
 
             booster.Add(Disable(new AppSwitch("Start Return on taking control", false)));
             booster.Add(Disable(new AppSwitch("Record the booster", false)));
@@ -121,6 +114,10 @@ namespace SkySpaceAgency.AppUI
             ReturnButton = Disable(page.Actions.AddButton("Return", AppButton.Kind.Main));
         }
 
+        public override void Tick() => Places?.Tick();
+
+        public override void OnWindowClosed() => Places?.OnWindowClosed();
+
         T Disable<T>(T e) where T : VisualElement
         {
             e.SetEnabled(false);
@@ -129,13 +126,12 @@ namespace SkySpaceAgency.AppUI
             return e;
         }
 
-        /// <summary>The mockup's values (return.png), for the captures: still disabled, still planned.</summary>
+        /// <summary>The mockup's values (return.png), for the captures: still planned, only the return point is live.</summary>
         public override void ShowSample()
         {
             StageTitle.text = "Stage 1 · booster";
             StageDetail.text = "3 engines · grid fins · legs";
-            PointTitle.text = "KSC · Landing pad 1";
-            PointDetail.text = "0.10° S · 74.56° W · 2.3 km from the pad";
+            Places.ShowSample();
             FoundText.text = "Recovery Computer found (SM)";
             KeepTile.SetValue("640");
             SeparateTile.SetValue("2:24");

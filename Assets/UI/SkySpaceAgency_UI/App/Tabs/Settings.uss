@@ -74,6 +74,17 @@
 .ssa-app Label.ssa-return-check__text { font-size: 12px; color: var(--text); }
 .ssa-app .ssa-return__timeline { opacity: 0.6; }
 
+/* The live "Return point" block (return points, R1): the same box, plus the list, the buttons and the edit panel. */
+.ssa-app .ssa-return-point { flex-shrink: 0; margin-bottom: 4px; }
+.ssa-app .ssa-return-point .ssa-dropdown { margin-bottom: 8px; }
+.ssa-app .ssa-return-point .ssa-return-box { margin-bottom: 6px; }
+.ssa-app .ssa-return-point Label.ssa-return-box__detail { margin-top: 3px; }
+.ssa-app .ssa-return-point .ssa-button-row { margin-bottom: 2px; }
+.ssa-app .ssa-button.ssa-return-button--on { border-color: var(--gold); border-width: 1px; }
+.ssa-app .ssa-return-edit { flex-shrink: 0; margin-top: 4px; margin-bottom: 4px; }
+.ssa-app .ssa-return-edit .ssa-fields { margin-bottom: 8px; }
+.ssa-app Label.ssa-paragraph.ssa-return-note--alert { color: var(--alert); }
+
 /* The profile view: drawn in code (ReturnProfileView), labels placed by it. */
 .ssa-app .ssa-return-view { flex-grow: 1; min-height: 200px; margin: 6px 0 22px 0; }
 .ssa-app Label.ssa-return-view__label { position: absolute; font-size: 10px; }

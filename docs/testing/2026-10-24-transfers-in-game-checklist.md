@@ -537,3 +537,77 @@ encore été lue en jeu.** Les lignes du journal n'ont pas d'heure : chronométr
 9. **Rien d'autre ne change.** Aucune erreur `[StageBridge] … failed` ; pas de ralentissement visible (le pont lit
    Redux 5 fois par seconde) ; sans campagne ou sans le Stage Recovery de Redux : une seule ligne `first read: Redux's
    stage recovery is unavailable`, puis le silence.
+
+## 32. Onglet Return : le point de retour (2026-12-11)
+
+Rien ne vole : l'onglet Return garde son badge « Planned » et tout le reste de la page est grisé. Seule la boîte **Return
+point** (liste, boîte dorée, boutons) est vivante. Elle garde une **liste commune de lieux** (corps, latitude, longitude,
+jamais d'altitude) et, pour chaque fusée, le lieu qu'elle vise. Lire les lignes `[SkySpaceAgency] [Return] place: …` dans
+`Player.log`. Spec : `docs/superpowers/specs/2026-12-11-return-points-design.md`. **Aucune de ces lignes n'a encore été
+lue en jeu.**
+
+1. **Au chargement de la campagne.** Une ligne `place: no places file yet at …/places/places.json: starting with the
+   built-ins only` (premier lancement) ou `place: loaded n place(s) and m choice(s) from …`, puis `place: built-ins: stock
+   barge, KSC pad` (ou `stock barge; the KSC pad is not available here, omitted until the game answers` hors de la
+   zone de Kerbin ; la ligne `[Landing] target: KSC launch pad …` de `KscLocation` accompagne). Aucune ligne si le mod
+   est désactivé dans la campagne.
+2. **Ouvrir l'onglet Return en vol** (Alt+Y). La liste déroulante propose `(none)`, **KSC · Landing pad 1** (si le jeu
+   répond) et **Kerbin · Landing barge** ; au départ : « No return point ». Les boutons Pick on map, Pick in view, Here,
+   Coordinates sont actifs ; Rename et Delete sont grisés. Aucune infobulle. Le reste de la page est grisé comme avant.
+3. **Choisir un lieu de la liste.** Choisir le pas de tir : la boîte dorée dit `KSC · Landing pad 1` puis `0.10° S ·
+   74.56° W` (sans distance : c'est le pas de tir lui-même) et une ligne `From the vessel: … km, bearing …°`. Ligne
+   `place: choose: vessel <GUID> aims at builtin:ksc-pad-1`. Choisir `(none)` : « No return point ».
+4. **Position de la barge contre la vraie barge.** Choisir **Kerbin · Landing barge** : `0.80° S · 64.00° W · ~111 km from
+   the pad`, avec la note « Stock barge: position taken from game data, not checked in game ». **Aller voir la vraie
+   barge** dans le jeu (carte ou vol) et noter l'écart avec ce point (latitude -0,8, longitude -64,0 : tirée des données du
+   jeu, jamais vue). Pas d'avertissement « sous la mer » pour la barge.
+5. **Here.** Sur le pas de tir, avant le lancement : « Added 'Here Kerbin 1' and chosen for this rocket. » ; la boîte
+   montre la position du pas de tir (à peu près 0.10° S · 74.56° W). Ligne `place: add <GUID> Captured 'Here Kerbin 1' on
+   Kerbin, latitude …, longitude …`. Refaire Here : `Here Kerbin 2` (le numéro libre le plus bas). Noter que **aucune
+   altitude** n'est enregistrée (ouvrir `places.json`).
+6. **Coordinates (saisie).** Le bouton ouvre le nom (facultatif) et deux champs. Saisir un nom et une position valides :
+   « Added '…' and chosen for this rocket. » (ligne `place: add … Typed …`). Essayer : un nom vide (nom automatique `Point
+   Kerbin n`), un nom déjà pris (refus « a place with this name already exists »), une latitude de 95 ou une longitude de
+   200 (refus « latitude must be between -90 and 90 » / « longitude … -180 and 180 »). Le champ est un nombre à virgule
+   flottante : vérifier que la position tapée est bien celle de la liste (précision d'environ 1 m).
+7. **Pick on map.** En vol, le bouton ouvre la carte (ligne `place: map view requested …`), puis le texte du bouton passe à
+   « Click the body… (Esc) » ; cliquer sur Kerbin : `place: map pick: Kerbin, latitude …, longitude …`, puis « Added 'Picked
+   Kerbin n' and chosen … ». Échap, ou le même bouton, annule (`place: map pick cancelled`). **Noter** si la fenêtre
+   Waypoints de Redux enregistre aussi un waypoint à chaque clic (le même constat que pour l'onglet Land). Cliquer un
+   autre corps (la Mun) : « Added … It is on Mun but the rocket is at Kerbin, so it is not chosen. ».
+8. **Pick in view (le seul inconnu réel).** En vol (vue de vol, pas la carte), le bouton passe à « Click the ground… (Esc) » ;
+   cliquer sur le sol près de la fusée : lire, dans l'ordre, `place: view pick started …`, `view pick click at (x,y) camera
+   '<nom>' depth …, n hit(s)`, `view pick hit collider '<nom>' (root '<nom>') layer <n> (<nom de couche>) point (…) distance
+   … m, skipped … own hit(s) -> Kerbin lat … lon … (alt above radius … m, not kept)`, `view pick cross-check SurfaceProvider
+   lat … lon …, difference … deg lat, … deg lon`. **Vérifier** : la position obtenue est bien celle du point cliqué (la comparer à
+   Here au même endroit) ; la différence du cross-check est proche de 0 (sinon le repère du point est faux) ; le collider
+   touché est le terrain et pas la fusée ni un bâtiment ; la caméra est la caméra de vol. Cliquer le ciel : « No ground under the
+   cursor. ». Cliquer sur la fenêtre du mod pendant l'attente : le clic est ignoré (la pose reste en attente). Échap :
+   `view pick cancelled (Escape)`. **Si le rayon ne marche pas**, les quatre autres voies restent valables : le noter avec les
+   lignes ci-dessus (calques, caméra, repère).
+9. **Avertissement « sous la mer ».** Poser un lieu sur l'océan (Pick on map ou Pick in view sur la mer, ou Here sur un
+   bateau) : le lieu est enregistré, la note dit « This point is under the sea (terrain … m): a booster can only splash down
+   there. » et la boîte reste en état normal. Noter la hauteur du terrain lue pour un point loin de la fusée (le terrain peut ne
+   pas être chargé : alors pas d'avertissement, jamais de refus).
+10. **Autre corps.** Choisir un lieu d'une autre planète depuis un vaisseau sur Kerbin est refusé (la liste ne propose que les
+    lieux du corps du vaisseau). Mettre le vaisseau en orbite de la Mun après avoir choisi un lieu de Kerbin : la boîte
+    dit « This point is on Kerbin but the rocket is at Mun: choose a place on Mun. » (avertissement).
+11. **Rename et Delete.** Sur un lieu enregistré : Rename ouvre le nom ; un nouveau nom valide change la liste ; un nom déjà
+    pris est refusé. Delete demande un second appui dans les 4 s (« Confirm delete »), puis supprime le lieu (`place: remove
+    …`) ; les fusées qui le visaient n'ont plus de point de retour. Pour la barge et le pas de tir, les deux boutons sont
+    grisés.
+12. **Le choix de chaque fusée est gardé.** Choisir un lieu pour une fusée A, changer de vaisseau (B n'a pas de choix : « No
+    return point »), revenir à A : le choix d'A est là. Sauvegarder, quitter au menu, recharger : le choix est encore là
+    (`place: loaded …` au chargement, `places.json` contient la ligne dans `choices`). **Rappel** : un étage séparé reçoit un
+    nouvel identifiant de vaisseau et n'hérite pas du choix (R4, plus tard).
+13. **Le fichier.** `<mod>/places/places.json` : `version 1`, `places` (id, name, kind, body, latitude, longitude) et `choices`
+    (GUID du vaisseau vers id du lieu) ; ni la barge ni le pas de tir n'y sont écrits. Écrit après chaque changement (pas de
+    fichier `.tmp` qui traîne). Casser le fichier à la main (ajouter du texte), recharger la campagne : ligne `place: the
+    places file was refused (…); it was moved to …/places.bad-<heure>.json and the list starts again from the built-ins`,
+    et l'onglet repart de la barge et du pas de tir. Mettre `"version": 2` : même traitement.
+14. **Annulations.** Pendant un Pick on map ou un Pick in view : fermer la fenêtre (croix, Alt+Y), changer de vaisseau ou quitter
+    le vol annule l'attente (`place: picker cancelled (window closed | VesselChange | SceneChange)`) ; un clic sur la
+    carte ou le sol ne pose rien ensuite.
+15. **Rien d'autre ne change.** Le badge reste « Planned », le bouton Return reste grisé, aucune erreur `[Return] place:
+    … failed`, aucun réglage ajouté (Reset All ne touche pas la liste) ; le mod désactivé dans la campagne ne lit ni
+    n'écrit le fichier.

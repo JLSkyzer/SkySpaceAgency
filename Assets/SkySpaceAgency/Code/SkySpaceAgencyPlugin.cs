@@ -72,6 +72,9 @@ namespace SkySpaceAgency
         // Saved transfer plans, one file per vessel (plan_<vessel GUID>.json). An install must keep it.
         internal static string PlansFolder => Path.Combine(AssemblyFolder, "plans");
 
+        // The return places and each rocket's choice (places.json, Code/Return/PlaceFiles.cs). An install must keep it.
+        internal static string PlacesFolder => Path.Combine(AssemblyFolder, "places");
+
 
         /// Singleton instance of the plugin class
         [PublicAPI] public static SkySpaceAgencyPlugin Instance { get; set; }
@@ -240,6 +243,12 @@ namespace SkySpaceAgency
         {
             Bridge.StageBridge.OnCampaignLoaded();
             EnsureAppWindow();
+            // The return places are read once per campaign load, and only where the mod is enabled.
+            if (Enabled)
+            {
+                try { SkySpaceAgency.Return.ReturnPlaces.Reload(); }
+                catch (System.Exception e) { logger.LogWarning($"[Return] place: load failed: {e.GetType().Name}: {e.Message}"); }
+            }
         }
 
         // Leaving the campaign (to the main menu, or before another one loads): the window closes
@@ -365,6 +374,8 @@ namespace SkySpaceAgency
             {
                 // Update Models (even on non valid scenes)
                 current_vessel.Update();
+                // A pending return-point pick (map click, flight-view click) waits for its click here.
+                SkySpaceAgency.Return.ReturnPlaces.TickPickers();
                 // Engine state for the rails warp gate, and the watchdog (every frame).
                 WarpGate.Tick();
 
@@ -404,6 +415,9 @@ namespace SkySpaceAgency
         public static void ResetControllers(ResetCause cause = ResetCause.AnotherPilot)
         {
             if (!loaded) return;
+            // A pick that waits for a click (return point) does not survive a vessel, scene or mod change.
+            if (cause != ResetCause.AnotherPilot)
+                SkySpaceAgency.Return.ReturnPlaces.CancelPickers(cause.ToString());
             ResetCause? outer = CurrentResetCause;
             CurrentResetCause = cause;
             try
