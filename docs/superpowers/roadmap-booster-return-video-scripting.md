@@ -328,6 +328,11 @@ parachutes.
     clearance checks above matter even more here; wait for distance first.
   R3's return budget follows the same case: a downrange point costs little, which leaves more to the upper stage.
   K2-D2's solver (`BoostBackBurn.SolveByDirection`) already accepts a negative size for a target ahead.
+- **Barges are targets** (user, 2026-12-11, seen in game): a booster can land on a barge, and unlocking them in R&D
+  gives 5 barge items that the player places wherever they want. Redux ships the part
+  `probe_9v_inline_landing_barge` (a probe core, so a placed barge is probably a vessel: **not confirmed**). The
+  Return tab and the return point should offer the player's placed barges as targets, and read their position at
+  each use (a barge may float or be moved). Check how the 5 items are placed before designing R1.
 - **Before starting**, refuse with numbers when the booster cannot make it:
   - Δv, with a margin;
   - TWR;
