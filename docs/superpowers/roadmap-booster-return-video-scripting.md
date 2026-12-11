@@ -333,6 +333,8 @@ parachutes.
   `probe_9v_inline_landing_barge` (a probe core, so a placed barge is probably a vessel: **not confirmed**). The
   Return tab and the return point should offer the player's placed barges as targets, and read their position at
   each use (a barge may float or be moved). Check how the 5 items are placed before designing R1.
+  The stock Kerbin barge (already there) is **not** a vessel (user, 2026-12-11): it is scenery, so the target list needs
+  its fixed position (lat -0.8, lon -64.0). Whether a player-placed barge is a vessel is still unknown (never placed yet).
 - **Before starting**, refuse with numbers when the booster cannot make it:
   - Δv, with a margin;
   - TWR;
