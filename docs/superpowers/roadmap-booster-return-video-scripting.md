@@ -335,6 +335,14 @@ parachutes.
   each use (a barge may float or be moved). Check how the 5 items are placed before designing R1.
   The stock Kerbin barge (already there) is **not** a vessel (user, 2026-12-11): it is scenery, so the target list needs
   its fixed position (lat -0.8, lon -64.0). Whether a player-placed barge is a vessel is still unknown (never placed yet).
+- **Land on what is really under the vessel** (user's demand, 2026-12-11), for Return and for Land. During the whole
+  descent, detect the ground, a building or a vehicle (a barge) below, and flare to that surface. The altitude stored
+  with a target is never what the touchdown relies on.
+  - Redux has `VesselComponent.AltitudeFromScenery` (its XML: above the highest scenery collider beneath the vessel)
+    and `AltitudeFromSurface`, which takes it into account. **Unverified**: whether a barge or another vessel counts.
+  - Where they do not, cast our own rays downwards (several around the footprint, ignoring the vessel itself), as a
+    deck is small and a single central ray can fall past its edge.
+  - Today the descent simulation uses the terrain height at coordinates (`GetAltitudeFromTerrain`), relief only.
 - **Before starting**, refuse with numbers when the booster cannot make it:
   - Δv, with a margin;
   - TWR;
