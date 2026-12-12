@@ -611,3 +611,31 @@ lue en jeu.**
 15. **Rien d'autre ne change.** Le badge reste « Planned », le bouton Return reste grisé, aucune erreur `[Return] place:
     … failed`, aucun réglage ajouté (Reset All ne touche pas la liste) ; le mod désactivé dans la campagne ne lit ni
     n'écrit le fichier.
+
+## 33. Pilote Return : boostback, relais vers Land, onglet vivant (2026-12-12)
+
+Rien de tout ça n'a volé. Faire ce test **d'abord avec un booster déjà séparé, posé sur un lieu connu**, sauvegarde rapide avant. Lire `[Return]`, `[Landing]`, `[EntryGuidance]` dans `Player.log`.
+
+- Choisir un lieu de retour (section 32), larguer un booster à la main au-dessus de l'atmosphère, passer sur lui, onglet Return, **Return**.
+- Refus attendus avec raison chiffrée : pas de lieu, mauvais corps, Δv insuffisant, vaisseau posé, warp sur rails. Ligne `[Return] start:` et `[Return] budget:`.
+- **Dégagement** : `[Return] clearance:` à chaque lecture (distance, cône, trajectoire). Les gaz ne montent **jamais** tant que la porte est fermée (`[Return] gate:` dit pourquoi). Vérifier à l'œil qu'aucune poussée ne part vers l'étage supérieur.
+- **Basculement puis boostback** : l'attitude se place, la poussée ne démarre qu'une fois la porte ouverte. Lire `plume angle` : l'écart entre le panache réel et le panache prévu doit être inférieur à 20° (sinon la porte se ferme).
+- **Cas** : `[Return] case:` (poussée de retour, descente directe, ou sans combustion) et le point d'impact sans combustion. Comparer à la carte.
+- **Relais vers Land** (corps avec atmosphère seulement) : `[Return] relay:`, `[Return] handed to Land`, `[Landing] return hand-over:`, `[EntryGuidance] entered the atmosphere`, `[Landing] boost-back: landing burn`, `[Landing] touchdown`. Le chemin d'entrée de Land vers une cible n'a jamais volé : noter l'écart au lieu (`target_error_m`).
+- Sans atmosphère : pas de relais, le booster reste en rétrograde, gaz à 0, et le texte de l'onglet le dit.
+- **Abort** pendant chaque phase (dégagement, boostback, descente sous Land) : les gaz tombent à 0 en moins d'une seconde.
+- **Onglet** : le marqueur avance sur la courbe, la frise suit (Entry burn, Landing burn, Landed), la boîte Booster montre le vrai nom du vaisseau et le nombre de moteurs, la ligne « Recovery computer » dit la vérité, les trois interrupteurs restent grisés.
+- Changer de vaisseau pendant la séquence : le gaz du booster est remis à 0 (`zero throttle of the booster`).
+
+## 34. Lift prévoit le retour du booster (2026-12-12)
+
+Option **Plan the return** (onglet Lift, ADVANCED), **désactivée par défaut** : avec elle décochée, Lift doit se comporter exactement comme avant. Un lieu de retour choisi (section 32) est nécessaire. Sauvegarde rapide avant le lancement.
+
+- Cocher l'option : le groupe Return apparaît (marge 15 %, étage du booster Auto, choix en cas de conflit, bouton **Check the plan**). Le bouton calcule le plan sans rien toucher (`[Lift] return plan: checked from the Lift tab`). Vérifier le verdict, les chiffres (entrée et atterrissage sont des **valeurs provisoires**), l'étage proposé, la date de séparation prévue.
+- Un conflit (booster et objectif incompatibles) : le plan le dit avant le lancement, propose un objectif plus bas, et le choix (Recover, Lower goal, Expend) est respecté. Avec « Lower goal » : ligne `your choice is the lower goal: ... flies to N km`.
+- Lancer : `[Lift] return: armed: stage N drops ...`, puis `watching:` toutes les 5 s (marge restante). Surveiller que la montée n'est **pas** perturbée tant que la coupure n'a pas lieu.
+- **Coupure et séparation** : `cut:` (instant réel contre prévu), `CUT`, `engines quiet`, `firing the booster's stage`, `SEPARATED`. Le Lift n'agit qu'une fois. Les gaz sont rendus à Lift ensuite ; l'étage supérieur s'allume (au besoin `firing the next stage ONCE`).
+- Cas qui doivent **ne rien séparer** : étage non autorisé par le garde (`not armed ... may not be fired`), booster à poudre (`did not quiet`), boosters en parallèle, lecture qui échoue. Dans tous ces cas la montée continue comme sans plan.
+- Après la séparation : `the booster is now ...; its return place is ...` (le choix du lieu suit le booster), l'onglet dit de passer sur le booster et d'appuyer sur Return (section 33).
+- Comparer prédit et réel : instant de coupure, marge, Δv restant du 2e étage (lignes `cut:` et `SEPARATED`).
+- Auto-staging : `[Staging] auto-staging suspended: the Lift is separating the booster` pendant la séquence, puis `resumed`.
