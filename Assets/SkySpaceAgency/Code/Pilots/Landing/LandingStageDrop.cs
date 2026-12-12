@@ -325,7 +325,7 @@ namespace SkySpaceAgency.Landing
         }
 
         // The part tree as StageDrop reads it, with the next activation's index.
-        static bool ReadTree(VesselComponent vessel, out List<DropPart> parts, out Dictionary<string, string> names, out int next, out string why)
+        internal static bool ReadTree(VesselComponent vessel, out List<DropPart> parts, out Dictionary<string, string> names, out int next, out string why)
         {
             parts = null;
             names = new Dictionary<string, string>();

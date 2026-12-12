@@ -141,6 +141,24 @@ namespace SkySpaceAgency.Bridge
             }
         }
 
+        /// <summary>The game's difficulty option "AllowQuickLoad" (what Redux's CanRetryRecovery asks, read the same way, from the session
+        /// manager): true / false, or null when the game, the session or the option is not there. With it off a failed recovery attempt is
+        /// final (R3.2: a start warning). Never throws, never writes.</summary>
+        public static bool? ReadAllowQuickLoad()
+        {
+            try
+            {
+                var session = KTools.GeneralTools.Game?.SessionManager;
+                if (session != null && session.TryGetDifficultyOptionState("AllowQuickLoad", out bool allowed))
+                    return allowed;
+            }
+            catch (Exception e)
+            {
+                LastProblem = "AllowQuickLoad read failed: " + e.GetType().Name + ": " + e.Message;
+            }
+            return null;
+        }
+
         static bool ReadBool(object manager, string name)
             => Prop.TryGetValue(name, out var p) && p != null && p.GetValue(manager) is bool b && b;
 

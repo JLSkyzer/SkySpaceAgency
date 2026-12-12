@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using SkySpaceAgency.KSPService;
 using SkySpaceAgency.Landing;
+using SkySpaceAgency.Return.Plan;
 using SkySpaceAgency.Transfer;
 using KSP.Sim;
 using KSP.Sim.impl;
@@ -206,6 +207,8 @@ namespace SkySpaceAgency.Return.Pilot.Game
 
         // Where the chosen place lies against the airless no-burn impact point (along and across the ground track), as a case.
         // wantDv: also size the boostback by the same solve BoostBackBurn makes first.
+        // R3.2: the computation itself is ImpactBoostbackSolver's (one implementation, also used by the Lift's return plan); this reads
+        // the vessel's state and hands the answer back as the out values the pilot always had.
         bool ComputeCase(VesselComponent vessel, double now, ReturnCaseResult previous, bool wantDv,
             out ReturnCaseResult result, out double impactLat, out double impactLon, out double dvMps, out string problem)
         {
@@ -215,51 +218,17 @@ namespace SkySpaceAgency.Return.Pilot.Game
             var body = vessel.mainBody;
             var model = new ImpactModel(body, now);
             model.StateAt(vessel.Orbit, now, out Vector3d r, out Vector3d v);
-            double terrainRadius = model.TerrainRadius(place.Latitude, place.Longitude);
-            if (!model.Impact(r, v, now, terrainRadius, out double impactUT, out Vector3d p))
+            BoostbackEstimate estimate = new ImpactBoostbackSolver(new GameImpactBody(body))
+                .Estimate(new SeparationState(now, ToVec(r), ToVec(v)), place, previous, case_settings, wantDv);
+            if (estimate.Status != BoostbackEstimateStatus.Ok)
             {
-                problem = "the coast does not come down to the surface (no impact point): a Return needs a suborbital trajectory.";
+                problem = estimate.Problem;
                 return false;
             }
-            Vector3d impactFixed = model.BodyFixed(p, impactUT);
-            Vector3d vesselFixed = model.BodyFixed(r, now);
-            Vector3d placeFixed = model.SurfaceUp(place.Latitude, place.Longitude) * terrainRadius;
-            model.LatLon(impactFixed, out impactLat, out impactLon);
-
-            if (!ReturnGeometry.AlongCross(ToVec(impactFixed), ToVec(placeFixed), ToVec(vesselFixed), body.radius, out double along, out double cross))
-            {
-                problem = "the flight has no ground track to measure the place against (the vessel hardly moves over the ground).";
-                return false;
-            }
-            // The sign of cross depends on the handedness of the body frame (Split assumes right-handed): only |cross| decides, the
-            // sign is log information (to check in game against the map).
-            result = ReturnCase.Decide(along, cross, previous, case_settings);
-            if (!result.IsValid)
-            {
-                problem = result.Reason;
-                return false;
-            }
-
-            if (wantDv)
-            {
-                dvMps = 0;
-                if (result.HasBoostPhase)
-                {
-                    var site = new LandingTargeting.TargetSite(model, place.Latitude, place.Longitude, 0);
-                    if (!BoostBackBurn.GroundTrackBack(r, v, out Vector3d back))
-                    {
-                        problem = "the boostback needs the vessel to be moving over the ground.";
-                        return false;
-                    }
-                    double startSize = (v - r.normalized * Vector3d.Dot(v, r.normalized)).magnitude;
-                    if (!BoostBackBurn.SolveByDirection(model, site, r, v, now, back, double.NaN, startSize, out Vector3d dv, out _))
-                    {
-                        problem = "no boostback burn reaches the place from here.";
-                        return false;
-                    }
-                    dvMps = dv.magnitude;
-                }
-            }
+            result = estimate.Case;
+            impactLat = estimate.ImpactLatitude;
+            impactLon = estimate.ImpactLongitude;
+            dvMps = estimate.BoostbackDvMps;
             return true;
         }
 

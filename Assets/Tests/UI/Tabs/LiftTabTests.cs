@@ -59,7 +59,7 @@ public class LiftTabTests
     {
         var tab = Built();
         var keys = SettingKeys(tab.Settings);
-        Assert.AreEqual(29, keys.Count, "LiftSettings holds 29 keys");
+        Assert.AreEqual(30, keys.Count, "LiftSettings holds 30 keys");
         foreach (string k in keys)
             Assert.IsTrue(AppBind.Bound.Contains(k), "no control for " + k);
         Assert.IsTrue(AppBind.Bound.Contains(StagingSettings.auto_staging.key), "auto staging switch");

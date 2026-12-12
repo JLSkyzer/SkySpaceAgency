@@ -240,11 +240,7 @@ namespace SkySpaceAgency.Lift
             // While the game is still recalculating its readout it can list a stage with thrust but
             // neither (seen: "42.9->0.0t, burn 0s, 600 kN, no engines"), which used to stop the auto
             // plan with "no fuel use"; a moment later that stage reads 0 kN and is skipped anyway.
-            var burning = new List<StageReading>();
-            foreach (var s in info)
-                if (s != null && s.start_mass > s.end_mass && (s.ActiveThrustVac() > 0 || s.thrust_vac > 0) && CanUseFuel(s))
-                    burning.Add(s);
-            burning.Sort((a, b) => b.stage.CompareTo(a.stage));
+            var burning = BurningStages(info);
             if (burning.Count == 0)
             {
                 Fail("no stage with fuel and engines");
@@ -300,6 +296,20 @@ namespace SkySpaceAgency.Lift
                 stages.Add(stage);
             }
             return true;
+        }
+
+        // The readings the predictor flies, in firing order (the stage number falling). Public since R3.2: the Lift's return plan maps a game
+        // stage number to an index in this list (CutOptions.booster_stage_index) with the very filter the predictor uses.
+        public static List<StageReading> BurningStages(IList<StageReading> info)
+        {
+            var burning = new List<StageReading>();
+            if (info == null)
+                return burning;
+            foreach (var s in info)
+                if (s != null && s.start_mass > s.end_mass && (s.ActiveThrustVac() > 0 || s.thrust_vac > 0) && CanUseFuel(s))
+                    burning.Add(s);
+            burning.Sort((a, b) => b.stage.CompareTo(a.stage));
+            return burning;
         }
 
         static bool CanUseFuel(StageReading s)

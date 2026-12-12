@@ -72,7 +72,7 @@ namespace SkySpaceAgency.Transfer
         }
 
         // The stages in firing order (Stage descending), from VesselDeltaV.StageInfo (vacuum Δv).
-        static List<StageDv> ReadStages(VesselComponent vessel, out string error)
+        internal static List<StageDv> ReadStages(VesselComponent vessel, out string error)
         {
             VesselDeltaVComponent dv = vessel.VesselDeltaV;
             if (dv == null || dv.StageInfo == null)

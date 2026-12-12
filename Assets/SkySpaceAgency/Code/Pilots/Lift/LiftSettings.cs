@@ -105,6 +105,10 @@ namespace SkySpaceAgency.Lift
         // Default off since K2-D2 1.4.0 (a saved value is kept).
         public Setting<bool> pause_on_final = new ("lift.pause_on_final", false);
 
+        // R3.2: plan the booster's return at the start (a read of the pad, a predicted ascent and the return budget: nothing is fired and
+        // nothing is staged by it; it can only refuse the start, see LiftReturnPlan). Off by default: Lift then runs exactly as before.
+        public Setting<bool> plan_return = new ("lift.plan_return", false);
+
         public Setting<bool> heading_correction = new ("lift.heading_correction", true);
 
         // ROLL PROGRAM (see Ascent.cs for the full reasoning). Lives in the Profile foldout

@@ -228,10 +228,39 @@ namespace SkySpaceAgency.Lift
             else
                 logger.LogInfo($"[Lift] start: goal {goal}, ascent profile {run_profile}");
             settings.SetApOverride(-1);
+            StartReturnPlan();
             if (settings.goal.V == LiftGoal.PrepareTransfer || settings.goal.V == LiftGoal.Rendezvous)
                 status = LiftStatus.WaitLaunch;
             else
                 status = LiftStatus.Ascent;
+        }
+
+        // R3.2: the return plan of this run. Null unless lift.plan_return was on at the start and a return place was chosen: with the option off
+        // nothing below runs, nothing is read and nothing is logged (LiftReturnStart.Run returns before its first call).
+        internal LiftReturnPlan return_plan;
+        // Set by the plan when the start must be refused (a Block warning, or a booster that cannot come back); ends the run on its first update,
+        // the way WaitLaunch ends one (EndLiftPilot from inside the run, so the running flag and its event stay right).
+        string pending_return_refusal;
+
+        void StartReturnPlan()
+        {
+            return_plan = null;
+            pending_return_refusal = null;
+            try
+            {
+                LiftReturnStartOutcome outcome = LiftReturnStart.Run(settings.plan_return.V,
+                    () => LiftReturnReads.ReadPlace(out _),
+                    place => (return_plan = LiftReturnPlan.Build(current_vessel?.VesselComponent, settings, place)).Result,
+                    line => logger.LogInfo("[Lift] " + line));
+                pending_return_refusal = outcome.Refusal;
+            }
+            catch (System.Exception e)
+            {
+                // Nothing the plan does may stop a launch that would have started before.
+                return_plan = null;
+                pending_return_refusal = null;
+                logger.LogWarning($"[Lift] return plan: failed, Lift starts as usual ({e.GetType().Name}: {e.Message})");
+            }
         }
 
         // Transfer goal, during the ascent: the liftoff time and place, or no liftoff 5 s after the
@@ -422,6 +451,14 @@ namespace SkySpaceAgency.Lift
 
             if (!isRunning)
                 return;
+
+            if (pending_return_refusal != null)
+            {
+                string text = pending_return_refusal;
+                pending_return_refusal = null;
+                EndLiftPilot(false, text);
+                return;
+            }
 
             if (transfer != null && CheckLiftoff())
                 return;

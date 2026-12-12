@@ -6,20 +6,25 @@ using KSP.Sim;
 namespace SkySpaceAgency.Return.Plan
 {
     /// <summary>The airless impact model behind <see cref="IBoostbackSolver"/> (R3.1): the case and the boostback from a state, by the same
-    /// steps as the Return pilot's <c>ComputeCase</c> (the no-burn impact point, the place's offset along and across the ground track,
+    /// steps the Return pilot's <c>ComputeCase</c> now delegates to (the no-burn impact point, the place's offset along and across the ground track,
     /// <see cref="ReturnCase.Decide"/>, then <see cref="BoostBackBurn.SolveByDirection"/> when the case burns).
     ///
     /// This is the one file of Plan/ that touches a game struct (<c>Vector3d</c>, through the Landing classes); it holds no live game
     /// object: the body comes through <see cref="IImpactBody"/>, so tests use a fake body. It is the single copy of that
-    /// computation outside <c>ReturnPilot.ComputeCase</c>: when R3.2 refactors the pilot's reads, <c>ComputeCase</c> should call this
-    /// (same steps, same order) so there is one implementation. Never throws.</summary>
+    /// computation: since R3.2 <c>ReturnPilot.ComputeCase</c> calls it. Never throws.</summary>
     public sealed class ImpactBoostbackSolver : IBoostbackSolver
     {
         readonly IImpactBody body;
 
         public ImpactBoostbackSolver(IImpactBody body) { this.body = body; }
 
-        public BoostbackEstimate Estimate(SeparationState state, ReturnPlace place, ReturnCaseResult previous, ReturnCaseSettings settings)
+        public BoostbackEstimate Estimate(SeparationState state, ReturnPlace place, ReturnCaseResult previous, ReturnCaseSettings settings) =>
+            Estimate(state, place, previous, settings, true);
+
+        /// <summary>The same estimate; with <paramref name="wantBoostbackDv"/> false the case is decided but the boostback is not solved
+        /// (the Return pilot's every-cycle update only follows the case): <see cref="BoostbackEstimate.BoostbackDvMps"/> is then NaN.</summary>
+        public BoostbackEstimate Estimate(SeparationState state, ReturnPlace place, ReturnCaseResult previous, ReturnCaseSettings settings,
+            bool wantBoostbackDv)
         {
             if (body == null) return BoostbackEstimate.Failed(BoostbackEstimateStatus.NotReady, "no body to compute the impact on");
             if (place == null || !state.IsFinite) return BoostbackEstimate.Failed(BoostbackEstimateStatus.NotReady, "no place or no finite state");
@@ -48,8 +53,8 @@ namespace SkySpaceAgency.Return.Plan
                 if (!result.IsValid)
                     return new BoostbackEstimate(BoostbackEstimateStatus.NotReady, result.Reason, result, double.NaN, impactLat, impactLon);
 
-                double dvMps = 0;
-                if (result.HasBoostPhase)
+                double dvMps = wantBoostbackDv ? 0 : double.NaN;
+                if (wantBoostbackDv && result.HasBoostPhase)
                 {
                     var site = new LandingTargeting.TargetSite(model, place.Latitude, place.Longitude, 0);
                     if (!BoostBackBurn.GroundTrackBack(r, v, out Vector3d back))

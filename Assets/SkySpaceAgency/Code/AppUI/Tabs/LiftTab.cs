@@ -218,6 +218,8 @@ namespace SkySpaceAgency.AppUI
             // ASCENT and ADJUST (folded: the plan column keeps the mockup's height).
             _advanced = new AppSection("Advanced");
             _advanced.Add(AppBind.Slider("Max throttle", s.max_throttle, Percent));
+            _advanced.Add(Tip(AppBind.Switch("Plan the return", s.plan_return),
+                "Before the launch, check that the booster the chosen return place needs can come back (Return tab: the place). Reads the pad and flies a prediction of the ascent. It never fires or stages anything; it can only refuse to start when the check says the launch cannot be done as planned"));
             _advanced.Add(_pause);
             _roll = Ui.Box("ssa-lift-group");
             _roll.Add(Tip(AppBind.Switch("Roll program", s.roll_program),
