@@ -59,9 +59,20 @@ namespace SkySpaceAgency.Lift
         public readonly List<string> Notes = new List<string>();
     }
 
+    /// <summary>A stage the booster could be separated at, for the tab's drop-down (R3.4): the game's stage number, and why the plan cannot use it (null when it can).</summary>
+    public readonly struct ReturnStageOption
+    {
+        public readonly int Stage;
+        public readonly string Refusal;
+        public ReturnStageOption(int stage, string refusal) { Stage = stage; Refusal = refusal; }
+        public bool Possible => Refusal == null;
+    }
+
     /// <summary>What the plan found; read-only for the tab (R3.4) and the separation (R3.3). Never null fields except where stated.</summary>
     public sealed class LiftReturnPlanResult
     {
+        /// <summary>The stages that fire a decoupler below the ignition stage, in firing order, each with the reason it could not be the booster's (R3.4: the tab's stage list).</summary>
+        public readonly List<ReturnStageOption> StageOptions = new List<ReturnStageOption>();
         /// <summary>The stage choice (never null).</summary>
         public BoosterPick Pick = new BoosterPick();
         /// <summary>The chosen candidate, or null.</summary>
@@ -150,6 +161,8 @@ namespace SkySpaceAgency.Lift
                 foreach (StageCase c in input.Stages)
                     if (c.Candidate.Stage == result.Pick.Stage) result.Booster = c;
             foreach (string note in result.Pick.Notes) result.Notes.Add(note);
+            foreach (StageCase c in input.Stages)
+                result.StageOptions.Add(new ReturnStageOption(c.Candidate.Stage, BoosterStagePick.HardRefusal(c.Candidate)));
 
             // 3. the start facts and their warnings.
             BoosterModel model = result.Booster?.Model;

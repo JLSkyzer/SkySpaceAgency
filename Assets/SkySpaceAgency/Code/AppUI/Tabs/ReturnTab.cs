@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SkySpaceAgency.Lift;
 using SkySpaceAgency.Return.Pilot;
 using SkySpaceAgency.Return.Pilot.Game;
 using UnityEngine.UIElements;
@@ -40,7 +41,7 @@ namespace SkySpaceAgency.AppUI
         readonly List<VisualElement> _live = new();
         VisualElement _foundBox, _foundDot;
         bool _dimmed;
-        string _lastTitle, _lastDetail, _lastFound, _lastBudgetNote;
+        string _lastTitle, _lastDetail, _lastFound, _lastBudgetNote, _lastLiftNote;
         bool _lastFoundOk;
         string _lastKeep, _lastBoost, _lastLanding, _lastSeparate;
 
@@ -56,6 +57,8 @@ namespace SkySpaceAgency.AppUI
         public AppNote RefusalNote { get; private set; }
         /// <summary>What the budget counts, and what it does not yet (hidden when no pilot or no budget).</summary>
         public AppNote BudgetNote { get; private set; }
+        /// <summary>Where the tiles' numbers come from when they are the Lift plan's (R3.4; hidden when they are not).</summary>
+        public AppNote LiftPlanNote { get; private set; }
         /// <summary>The clearance sentence (what failed, or "every check passes").</summary>
         public AppNote ClearanceNote { get; private set; }
         public AppButton ReturnButton { get; private set; }
@@ -148,6 +151,9 @@ namespace SkySpaceAgency.AppUI
             BudgetNote = new AppNote();
             BudgetNote.Set("");
             budget.Add(BudgetNote);
+            LiftPlanNote = new AppNote();
+            LiftPlanNote.Set("");
+            budget.Add(LiftPlanNote);
             budget.Add(Ui.Box("ssa-grow"));
             budget.Add(new AppPill(StatusKind.Info, "Engines light only when all checks pass"));
             page.Side.Add(budget);
@@ -245,7 +251,13 @@ namespace SkySpaceAgency.AppUI
         {
             BoosterFacts facts = pilot.Booster;
             bool ranOrRefused = running || pilot.HandedOff || pilot.HandedToLand || pilot.Phase != ReturnPhase.Idle;
-            SetDim(!ranOrRefused && !facts.HasVessel && facts.Recovery == RecoveryLookup.NotRead);
+            var budget = pilot.Budget;
+            bool budgetShown = budget != null && ranOrRefused;
+            // R3.4: with no budget of the Return pilot's own, the plan Lift made for this run (when it made one) fills the tiles. Read-only data,
+            // labelled as Lift's; the Return pilot's numbers replace it as soon as it has them.
+            LiftPlanNumbers lift = budgetShown ? null : LiftNumbers();
+            bool liftShown = lift != null && lift.Any;
+            SetDim(!ranOrRefused && !facts.HasVessel && facts.Recovery == RecoveryLookup.NotRead && !liftShown);
 
             SetText(StageTitle, ReturnLiveModel.StageTitle(facts), ref _lastTitle);
             SetText(StageDetail, ReturnLiveModel.StageDetail(facts), ref _lastDetail);
@@ -253,16 +265,31 @@ namespace SkySpaceAgency.AppUI
             if (foundText != _lastFound || foundOk != _lastFoundOk)
                 SetFound(foundText, foundOk);
 
-            var budget = pilot.Budget;
-            bool budgetShown = budget != null && ranOrRefused;
-            SetTile(KeepTile, budgetShown ? ReturnLiveModel.Dv(budget.NeededDv) : ReturnLiveModel.Dash, null, ref _lastKeep);
-            SetTile(BoostbackTile, budgetShown ? ReturnLiveModel.Dv(pilot.BoostbackDv) : ReturnLiveModel.Dash, null, ref _lastBoost);
-            SetTile(LandingTile, budgetShown ? ReturnLiveModel.Dv(pilot.LandingDvPlaceholder) : ReturnLiveModel.Dash,
-                budgetShown ? ReturnLiveModel.LandingUnit : "m/s", ref _lastLanding);
-            SetTile(SeparateTile, ReturnLiveModel.SeparateAt(facts), null, ref _lastSeparate);
+            SetTile(KeepTile, budgetShown ? ReturnLiveModel.Dv(budget.NeededDv) : liftShown ? lift.Keep : ReturnLiveModel.Dash, null, ref _lastKeep);
+            SetTile(BoostbackTile, budgetShown ? ReturnLiveModel.Dv(pilot.BoostbackDv) : liftShown ? lift.Boostback : ReturnLiveModel.Dash, null, ref _lastBoost);
+            SetTile(LandingTile, budgetShown ? ReturnLiveModel.Dv(pilot.LandingDvPlaceholder) : liftShown ? lift.Landing : ReturnLiveModel.Dash,
+                budgetShown || liftShown ? ReturnLiveModel.LandingUnit : "m/s", ref _lastLanding);
+            string separate = ReturnLiveModel.SeparateAt(facts);
+            if (separate == ReturnLiveModel.Dash && liftShown) separate = lift.Separation;
+            SetTile(SeparateTile, separate, null, ref _lastSeparate);
             SetText(BudgetNote, budgetShown ? ReturnLiveModel.BudgetNote(pilot.LandingDvPlaceholder) : "", ref _lastBudgetNote);
+            SetText(LiftPlanNote, liftShown ? lift.Note : "", ref _lastLiftNote);
 
             ProfileView.SetMarker(ReturnLiveModel.MarkerProgress(pilot.Phase, pilot.PathProgress));
+        }
+
+        // The numbers of the plan Lift made for the current or last run, or null (no Lift pilot, no plan, nothing computed). Never throws.
+        LiftPlanNumbers LiftNumbers()
+        {
+            try
+            {
+                LiftReturnPlan plan = Context.Pilot<LiftPilot>()?.return_plan;
+                return plan?.Result == null ? null : LiftReturnUiModel.ForReturnTab(plan.Result, plan.PlaceName);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         static void SetText(Label label, string text, ref string last)

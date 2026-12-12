@@ -73,6 +73,9 @@ namespace SkySpaceAgency.Lift
                 TargetKm = settings.target_Ap_km,
                 KickDeg = settings.gravity_turn_pitch_kick_deg.V,
                 HoldS = settings.gravity_turn_hold_time_s.V,
+                // R3.4: the player's margin, conflict choice and booster stage (defaults 15 %, recover anyway, Auto: what the plan always used).
+                Params = LiftReturnChoices.Params(settings.plan_return_margin.V, settings.plan_return_conflict.V),
+                PlayerStage = LiftReturnChoices.PlayerStage(settings.plan_return_stage.V),
             };
 
             List<string> notes = input.Notes;

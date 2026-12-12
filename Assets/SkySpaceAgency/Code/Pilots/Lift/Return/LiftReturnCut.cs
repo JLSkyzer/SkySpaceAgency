@@ -75,12 +75,15 @@ namespace SkySpaceAgency.Lift
 
         // ------------------------------------------------------------------------------------------------------------------ arming
 
-        /// <summary>Builds the cut for this run, or null (with one log line saying why when the gate or the guard says no). Never throws.</summary>
-        internal static LiftReturnCut TryCreate(bool optionOn, LiftReturnPlan plan, ReturnPlace place, VesselComponent vessel, Action<string> log)
+        /// <summary>Builds the cut for this run, or null (with one log line saying why when the gate or the guard says no). Never throws.
+        /// <paramref name="choice"/> is the player's answer to a conflict (lift.plan_return_conflict) and <paramref name="marginPercent"/> his margin
+        /// (lift.plan_return_margin): the same two numbers the plan was made with (R3.4).</summary>
+        internal static LiftReturnCut TryCreate(bool optionOn, LiftReturnPlan plan, ReturnPlace place, VesselComponent vessel, Action<string> log,
+            ConflictChoice choice, double marginPercent)
         {
             try
             {
-                SeparationArming arming = LiftReturnSeparationGate.Decide(optionOn, plan?.Result, LiftReturnSeparationGate.DefaultConflictChoice);
+                SeparationArming arming = LiftReturnSeparationGate.Decide(optionOn, plan?.Result, choice);
                 if (arming.Message != null) log?.Invoke(arming.Message);
                 if (!arming.Arm || place == null || vessel == null) return null;
 
@@ -129,7 +132,7 @@ namespace SkySpaceAgency.Lift
                     log?.Invoke("return: not armed: no body to plan on");
                     return null;
                 }
-                var planParams = new ReturnPlanParams { SurfaceGravity = body.gravParameter / (body.radius * body.radius) };
+                var planParams = new ReturnPlanParams { SurfaceGravity = body.gravParameter / (body.radius * body.radius), MarginFraction = LiftReturnChoices.MarginFraction(marginPercent) };
                 if (!planParams.IsValid)
                 {
                     log?.Invoke("return: not armed: the plan parameters are not valid (surface gravity " + planParams.SurfaceGravity.ToString("0.###", Inv) + ")");
@@ -137,7 +140,7 @@ namespace SkySpaceAgency.Lift
                 }
                 var cut = new LiftReturnCut(plan, place, pickedStage, log, result.Booster.Model, planParams, boosterIds, keptIds, parts, propellant, db);
                 log?.Invoke(string.Format(Inv, "return: armed: stage {0} drops {1} part(s), keeps {2}; margin {3:0}%, conflict choice {4}, expected separation {5}",
-                    pickedStage, boosterIds.Count, keptIds.Count, planParams.MarginFraction * 100, LiftReturnSeparationGate.DefaultConflictChoice,
+                    pickedStage, boosterIds.Count, keptIds.Count, planParams.MarginFraction * 100, choice,
                     double.IsNaN(result.ExpectedSeparationS) ? "unknown" : "T+" + result.ExpectedSeparationS.ToString("0.0", Inv) + " s"));
                 return cut;
             }
@@ -209,6 +212,38 @@ namespace SkySpaceAgency.Lift
 
         /// <summary>Lift stopped or was reset for another reason: the sequence ends, which releases the throttle hold at once.</summary>
         internal void Abort(string reason) => machine.Abort(reason);
+
+        /// <summary>A read-only copy of where the sequence stands, for the tab (R3.4): the state, the margin of the last evaluation (at most 4 Hz old) and the
+        /// times. Reads no game state but the clock; never throws.</summary>
+        internal LiftReturnLive Snapshot()
+        {
+            var live = new LiftReturnLive
+            {
+                State = LiftReturnLive.StateOf(machine.Phase, machine.EndKind),
+                Reason = machine.EndReason ?? "",
+                Stage = stage,
+                ExpectedCutS = plannedSeparationS,
+            };
+            try
+            {
+                if (lastPlan != null && lastPlan.IsComputed)
+                {
+                    live.SlackMps = lastPlan.SlackDv;
+                    live.NeededMps = lastPlan.NeededDv;
+                    live.AvailableMps = lastPlan.AvailableDv;
+                }
+                if (!double.IsNaN(liftoffUT))
+                {
+                    if (!machine.IsEnded) live.SinceLiftoffS = Now() - liftoffUT;
+                    if (!double.IsNaN(machine.CutTimeS)) live.CutAtS = machine.CutTimeS - liftoffUT;
+                }
+            }
+            catch (Exception)
+            {
+                // A copy for the tab: whatever could not be read stays NaN.
+            }
+            return live;
+        }
 
         /// <summary>A vessel change right now: is it the split of our own activation (the active vessel holds every part that stays)?</summary>
         internal bool SurvivesVesselChange(KSPVessel kv)

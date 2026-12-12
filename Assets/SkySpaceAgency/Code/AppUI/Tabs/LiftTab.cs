@@ -4,6 +4,7 @@ using KTools;
 using SkySpaceAgency.Lift;
 using SkySpaceAgency.Controller;
 using SkySpaceAgency.Rendezvous;
+using SkySpaceAgency.Return.Plan;
 using SkySpaceAgency.Transfer;
 using SsaUI;
 using UnityEngine;
@@ -67,6 +68,32 @@ namespace SkySpaceAgency.AppUI
         public VisualElement GravityTurnSettings => _gravityTurn;
         public VisualElement GuidedSettings => _guided;
         public VisualElement TargetGroup => _targetGroup;
+
+        // ---- the return plan (R3.4) ----
+        VisualElement _returnGroup, _returnLines, _returnLiveLines;
+        AppField _returnMargin;
+        AppDropdown _returnStage;
+        AppSegmented _returnConflict;
+        AppNote _returnHelp, _returnSummary, _returnFooter;
+        AppPill _returnPill, _returnLivePill, _returnSidePill;
+        AppInfoTable _returnRows, _returnLiveRows;
+        AppButton _returnCheck;
+        List<int> _stageValues = new() { LiftReturnChoices.AutoStage };
+        string _stageKey, _preflightKey, _liveKey, _rowsKey, _liveRowsKey, _sidePillKey;
+        // The plan the Check button made (null: none, or a run started since), the settings it was made for, and why a check could not run.
+        LiftReturnPlan _checked;
+        string _checkedSignature, _checkProblem, _runSignature;
+        int _checkCountdown;
+        bool _checking;
+        int _stageCount = -1;
+        float _nextStageRead;
+
+        public AppDropdown ReturnStage => _returnStage;
+        public AppSegmented ReturnConflict => _returnConflict;
+        public AppField ReturnMargin => _returnMargin;
+        public AppButton ReturnCheckButton => _returnCheck;
+        public VisualElement ReturnGroup => _returnGroup;
+        public AppPill ReturnPill => _returnPill;
 
         // ---- state kept between ticks ----
         bool _sample;
@@ -220,6 +247,7 @@ namespace SkySpaceAgency.AppUI
             _advanced.Add(AppBind.Slider("Max throttle", s.max_throttle, Percent));
             _advanced.Add(Tip(AppBind.Switch("Plan the return", s.plan_return),
                 "Before the launch, check that the booster the chosen return place needs can come back (Return tab: the place). Reads the pad and flies a prediction of the ascent. It never fires or stages anything; it can only refuse to start when the check says the launch cannot be done as planned"));
+            _advanced.Add(BuildReturnGroup(s));
             _advanced.Add(_pause);
             _roll = Ui.Box("ssa-lift-group");
             _roll.Add(Tip(AppBind.Switch("Roll program", s.roll_program),
@@ -278,6 +306,10 @@ namespace SkySpaceAgency.AppUI
             _stagesNote = new AppNote();
             _stagesNote.Set("No stage data yet.");
             telemetry.Add(_stagesNote);
+            _returnSidePill = new AppPill(StatusKind.Neutral, "");
+            _returnSidePill.style.display = DisplayStyle.None;
+            _returnSidePill.tooltip = "The return plan (Advanced > Plan the return)";
+            telemetry.Add(_returnSidePill);
             telemetry.Add(Ui.Box("ssa-grow"));
             telemetry.Add(_status.Pill);
             telemetry.Add(_status.Console);
@@ -295,6 +327,9 @@ namespace SkySpaceAgency.AppUI
             s.roll_program.listeners += _ => UpdateVisibility();
             s.adjust.listeners += _ => UpdateVisibility();
             s.auto_circularize.listeners += _ => UpdateVisibility();
+            s.plan_return.listeners += _ => UpdateVisibility();
+            s.plan_return_stage.listeners += _ => _stageKey = null;
+            s.plan_return_conflict.listeners += _ => { _preflightKey = null; _liveKey = null; };
             // The ratios' altitudes follow the 90° altitude and the target (LiftSettings.update_altitudes
             // runs first: its listeners were added by its constructor).
             s.start_altitude_km.listeners += _ => RefreshAltitudes();
@@ -341,6 +376,7 @@ namespace SkySpaceAgency.AppUI
             Show(_gtHold, !s.gravity_turn_auto.V);
             Show(_rollBox, s.roll_program.V);
             Show(_adjustBox, s.adjust.V);
+            Show(_returnGroup, s.plan_return.V);
             bool forced = LiftGoalRules.CircularizationForced(s.goal.V);
             Show(_autoCircularize, !forced);
             _pause?.SetEnabled(!forced && !s.auto_circularize.V);
@@ -383,6 +419,8 @@ namespace SkySpaceAgency.AppUI
                 _main.Text = running ? "Stop" : "Start";
                 _main.SetEnabled(hasPilot);
             }
+            // A run's own plan replaces the one the Check button made.
+            if (running) _checked = null;
             // The goal and its target are frozen while the pilot flies (LiftUI.UpdateTransferGoal).
             _goal?.SetEnabled(!running);
             _target?.SetEnabled(!running);
@@ -416,6 +454,7 @@ namespace SkySpaceAgency.AppUI
             UpdateGoal();
             ReadVessel();
             UpdateStatus();
+            UpdateReturn();
             UpdateInfo();
             UpdateTimeline();
             UpdateProfile();
@@ -786,6 +825,267 @@ namespace SkySpaceAgency.AppUI
             else
                 note = "Ready: " + GoalLabels[(int)_settings.goal.V] + " · Ap " + _settings.target_Ap_km + " km";
             if (note != Page.Actions.Note) Page.Actions.SetNote(note);
+        }
+
+        // ------------------------------------------------------------------ the return plan (R3.4)
+
+        // The group under "Plan the return": the margin, the booster stage, the conflict choice, the Check button and what the plan found. All text
+        // and numbers come from LiftReturnUiModel (tested); this only places them. Shown only while the option is on.
+        VisualElement BuildReturnGroup(LiftSettings s)
+        {
+            var g = Ui.Box("ssa-lift-group", "ssa-lift-return");
+            _returnMargin = Tip(AppBind.Field("Return margin", s.plan_return_margin, "%", "0"),
+                "Spare delta-v kept on top of boostback + entry + landing, in percent (default 15). A bigger margin cuts the booster earlier and leaves the upper stage less. The Return pilot checks again at its own Start, with 10 %");
+            g.Add(_returnMargin);
+
+            _returnStage = Tip(new AppDropdown("Booster stage", new List<string> { "Auto" }, 0),
+                "The stage that separates the booster. Auto: the plan proposes the lowest one that drops an engine, keeps your control part and burns out inside the atmosphere. The list is the stage list of the last check, or else the vessel's stages");
+            AppBind.Record(s.plan_return_stage.key);
+            _returnStage.changed += i => { if (i >= 0 && i < _stageValues.Count) s.plan_return_stage.V = _stageValues[i]; };
+            g.Add(_returnStage);
+            _stageKey = null;
+
+            g.Add(Ui.Label("If the booster and the goal clash", "ssa-field__label"));
+            _returnConflict = Tip(AppBind.Segmented(s.plan_return_conflict, LiftReturnUiModel.ChoiceValues, LiftReturnUiModel.ChoiceLabels),
+                "Recover: separate early for the booster even if the upper stage falls short, and warn. Lower goal: also fly the upper stage to the lower orbit the plan recommends (Orbit launches). Expend: fly as usual and give the booster up");
+            _returnConflict.AddToClassList("ssa-lift-return__segmented");
+            g.Add(_returnConflict);
+            _returnHelp = new AppNote(LiftReturnUiModel.ChoiceHelp(s.plan_return_conflict.V));
+            s.plan_return_conflict.listeners += c => _returnHelp?.Set(LiftReturnUiModel.ChoiceHelp(c));
+            g.Add(_returnHelp);
+
+            var row = new AppButtonRow();
+            _returnCheck = row.Add("Check the plan", OnCheckPlan);
+            _returnCheck.tooltip = "Reads the pad and flies a prediction of the ascent (about a second), then shows what the plan found. Read-only: nothing is fired, staged or throttled. Start checks again by itself";
+            _returnCheck.SetEnabled(false);
+            g.Add(row);
+            _returnPill = new AppPill(StatusKind.Neutral, "Not checked");
+            g.Add(_returnPill);
+            _returnSummary = new AppNote();
+            _returnSummary.Set("");
+            g.Add(_returnSummary);
+            _returnRows = new AppInfoTable();
+            g.Add(_returnRows);
+            _returnLines = Ui.Box("ssa-lift-return__lines");
+            g.Add(_returnLines);
+            _returnFooter = new AppNote();
+            _returnFooter.Set("");
+            g.Add(_returnFooter);
+
+            _returnLivePill = new AppPill(StatusKind.Neutral, "");
+            _returnLivePill.style.display = DisplayStyle.None;
+            g.Add(_returnLivePill);
+            _returnLiveRows = new AppInfoTable();
+            _returnLiveRows.style.display = DisplayStyle.None;
+            g.Add(_returnLiveRows);
+            _returnLiveLines = Ui.Box("ssa-lift-return__lines");
+            g.Add(_returnLiveLines);
+
+            _returnGroup = g;
+            _preflightKey = _liveKey = _rowsKey = _liveRowsKey = _sidePillKey = null;
+            return g;
+        }
+
+        // The settings a plan depends on: when they change after a check, the shown plan is stale (the conflict choice is not one: the text follows it).
+        static string Signature(LiftSettings s) => System.FormattableString.Invariant(
+            $"{s.plan_return_margin.V}|{s.plan_return_stage.V}|{s.target_Ap_km}|{s.heading.V}|{s.gravity_turn_pitch_kick_deg.V}|{s.gravity_turn_hold_time_s.V}|{s.goal.V}|{s.ascent_profile.V}");
+
+        void OnCheckPlan()
+        {
+            if (_checking || _checkCountdown > 0 || IsRunning) return;
+            // Two ticks later (so the button is seen disabled first), RunCheck does the one read-only build.
+            _checkCountdown = 2;
+            _checkProblem = null;
+            _returnCheck.SetEnabled(false);
+            _returnCheck.Text = "Checking…";
+        }
+
+        // One LiftReturnPlan.Build, as Start would make it: read-only (no throttle, no staging), everything caught and logged.
+        void RunCheck()
+        {
+            _checking = true;
+            try
+            {
+                var log = ModIdentity.Logger("Lift");
+                try
+                {
+                    var vc = Context.Plugin?.current_vessel?.VesselComponent;
+                    var place = vc == null ? null : LiftReturnReads.ReadPlace(out _);
+                    if (vc == null)
+                        _checkProblem = "there is no active vessel to check";
+                    else if (place == null)
+                        _checkProblem = "no return place is chosen for this vessel: choose one on the Return tab";
+                    else
+                    {
+                        LiftReturnPlan plan = LiftReturnPlan.Build(vc, _settings, place);
+                        _checked = plan;
+                        _checkedSignature = Signature(_settings);
+                        log.LogInfo("[Lift] return plan: checked from the Lift tab (read-only: nothing is fired, staged or throttled)");
+                        foreach (string line in plan.Result.Lines) log.LogInfo("[Lift] " + line);
+                    }
+                    if (_checkProblem != null) log.LogInfo("[Lift] return plan: the check did not run: " + _checkProblem);
+                }
+                catch (Exception e)
+                {
+                    _checked = null;
+                    _checkProblem = "the check failed (" + e.GetType().Name + ": " + e.Message + ")";
+                    log.LogInfo("[Lift] return plan: " + _checkProblem);
+                }
+            }
+            finally
+            {
+                _checking = false;
+            }
+        }
+
+        int ReadStageCount()
+        {
+            try
+            {
+                var vc = Context.Plugin?.current_vessel?.VesselComponent;
+                return vc?.SimulationObject?.Staging?.StageCount ?? -1;
+            }
+            catch (Exception)
+            {
+                return -1;
+            }
+        }
+
+        // Each tick while the option is on. Never throws: a view that fails is logged once and the next tick tries again.
+        bool _returnFailureLogged;
+
+        void UpdateReturn()
+        {
+            if (_returnGroup == null || _sample) return;
+            var s = _settings;
+            if (!s.plan_return.V)
+            {
+                if (_returnSidePill != null) Show(_returnSidePill, false);
+                _sidePillKey = null;
+                return;
+            }
+            try
+            {
+                bool running = IsRunning;
+                // Frozen while Lift flies, like the goal.
+                _returnMargin.SetEnabled(!running);
+                _returnStage.SetEnabled(!running);
+                _returnConflict.SetEnabled(!running);
+
+                if (_checkCountdown > 0 && --_checkCountdown == 0) RunCheck();
+                bool canCheck = !running && _checkCountdown == 0 && !_checking && Context.InGame && Context.Plugin?.current_vessel != null;
+                _returnCheck.SetEnabled(canCheck);
+                string checkText = _checkCountdown > 0 ? "Checking…" : "Check the plan";
+                if (_returnCheck.Text != checkText) _returnCheck.Text = checkText;
+
+                // What is shown: the plan of the run (Start made it) or of the last Check; the live state only for the run's own plan.
+                LiftReturnPlan plan = _checked ?? _pilot?.return_plan;
+                LiftReturnLive live = _checked == null ? _pilot?.ReturnLive() : null;
+                // The settings are frozen while a run flies: remember them, so a plan left over from that run is flagged once they change.
+                string signature = Signature(s);
+                if (running) _runSignature = signature;
+                string planSignature = _checked != null ? _checkedSignature : _runSignature;
+                bool stale = plan != null && !running && planSignature != null && planSignature != signature;
+                LiftReturnPreflight pre;
+                if (plan?.Result != null)
+                    pre = LiftReturnUiModel.Preflight(plan.Result, s.plan_return_conflict.V, stale, s.destination_Ap_km.V, s.goal.V == LiftGoal.Orbit);
+                else if (running)
+                    pre = LiftReturnUiModel.NoPlan("no plan was made for this run: no return place is chosen for this vessel, or the plan could not be made (see the log)");
+                else
+                    pre = LiftReturnUiModel.NoPlan(_checkProblem);
+                LiftReturnLiveView view = LiftReturnUiModel.Live(live);
+
+                UpdateStageList(plan?.Result, running);
+
+                string key = pre.Key;
+                if (key != _preflightKey)
+                {
+                    _preflightKey = key;
+                    _returnPill.Set(pre.PillKind, pre.PillText);
+                    _returnSummary.Set(pre.Summary);
+                    SyncRows(_returnRows, pre.Rows, ref _rowsKey);
+                    SyncLines(_returnLines, pre.Lines, ref _preflightLinesKey);
+                    _returnFooter.Set(pre.Footer);
+                }
+                key = view.Key;
+                if (key != _liveKey)
+                {
+                    _liveKey = key;
+                    Show(_returnLivePill, view.Shown);
+                    Show(_returnLiveRows, view.Shown && view.Rows.Count > 0);
+                    if (view.Shown) _returnLivePill.Set(view.PillKind, view.PillText);
+                    SyncRows(_returnLiveRows, view.Rows, ref _liveRowsKey);
+                    SyncLines(_returnLiveLines, view.Lines, ref _liveLinesKey);
+                }
+
+                // The one-line verdict beside the pilot's status, so it is seen without opening Advanced.
+                bool side = view.Shown || pre.HasPlan;
+                StatusKind sideKind = view.Shown ? view.PillKind : pre.PillKind;
+                string sideText = view.Shown ? view.PillText : pre.PillText;
+                string sideKey = side + "|" + sideKind + "|" + sideText;
+                if (sideKey != _sidePillKey)
+                {
+                    _sidePillKey = sideKey;
+                    Show(_returnSidePill, side);
+                    if (side) _returnSidePill.Set(sideKind, sideText);
+                }
+                _returnFailureLogged = false;
+            }
+            catch (Exception e)
+            {
+                if (_returnFailureLogged) return;
+                _returnFailureLogged = true;
+                ModIdentity.Logger("Lift").LogInfo($"[Lift] new tab: the return plan view failed ({e.GetType().Name}: {e.Message})");
+            }
+        }
+
+        string _preflightLinesKey, _liveLinesKey;
+
+        void UpdateStageList(LiftReturnPlanResult result, bool running)
+        {
+            StageChoices c;
+            int stored = _settings.plan_return_stage.V;
+            if (result != null && result.StageOptions.Count > 0)
+                c = LiftReturnUiModel.StageChoicesFor(result.StageOptions, result.Pick != null && result.Pick.Kind == BoosterPickKind.Proposed ? result.Pick.Stage : -1, stored);
+            else
+            {
+                if (!running && Time.realtimeSinceStartup >= _nextStageRead)
+                {
+                    _nextStageRead = Time.realtimeSinceStartup + 1;
+                    _stageCount = ReadStageCount();
+                }
+                c = LiftReturnUiModel.StageChoicesFromCount(_stageCount, stored);
+            }
+            if (c.Key == _stageKey) return;
+            _stageKey = c.Key;
+            _stageValues = c.Values;
+            _returnStage.SetChoices(c.Labels, c.SelectedIndex);
+        }
+
+        static void SyncRows(AppInfoTable table, List<ReturnRow> rows, ref string labelsKey)
+        {
+            string key = string.Join("|", rows.ConvertAll(r => r.Label));
+            if (key != labelsKey)
+            {
+                labelsKey = key;
+                table.ClearRows();
+            }
+            foreach (ReturnRow r in rows) table.Set(r.Label, r.Value, r.Kind);
+        }
+
+        static void SyncLines(VisualElement box, List<ReturnLine> lines, ref string key)
+        {
+            string now = string.Join("\n", lines.ConvertAll(l => (int)l.Kind + l.Text));
+            if (now == key) return;
+            key = now;
+            box.Clear();
+            foreach (ReturnLine l in lines)
+            {
+                var line = new AppNote(l.Text);
+                line.AddToClassList("ssa-lift-return__line");
+                line.AddToClassList(l.Kind == WarningKind.Block ? "ssa-lift-return__line--block" : l.Kind == WarningKind.Warn ? "ssa-lift-return__line--warn" : "ssa-lift-return__line--info");
+                box.Add(line);
+            }
         }
 
         // ------------------------------------------------------------------ sample

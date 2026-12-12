@@ -16,3 +16,12 @@
 /* The ascent profile fills its card; the Gravity Turn note sits at the top left of the plot. */
 .ssa-app .ssa-lift-profile { flex-grow: 1; min-height: 220px; }
 .ssa-app Label.ssa-lift-profile__message { white-space: normal; max-width: 60%; }
+
+/* The return plan (R3.4): the group under "Plan the return" and the lines of the plan's check. Block = coral, Warn = gold, Info = muted (the default). */
+.ssa-app .ssa-lift-return { margin-top: 8px; padding-top: 6px; border-top-width: 1px; border-top-color: var(--line); }
+.ssa-app .ssa-lift-return__segmented { margin-bottom: 4px; }
+.ssa-app .ssa-lift-return__lines { flex-shrink: 0; }
+.ssa-app Label.ssa-lift-return__line { margin-top: 4px; margin-bottom: 0; }
+.ssa-app Label.ssa-lift-return__line--block { color: var(--alert); }
+.ssa-app Label.ssa-lift-return__line--warn { color: var(--gold-light); }
+.ssa-app Label.ssa-lift-return__line--info { color: var(--muted); }

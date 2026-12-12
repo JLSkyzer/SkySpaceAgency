@@ -3,6 +3,7 @@ using SkySpaceAgency.KSPService;
 using KTools;
 using SkySpaceAgency.Controller;
 using SkySpaceAgency.Node;
+using SkySpaceAgency.Return.Plan;
 using ILogger = SpaceWarp2.API.Logging.ILogger;
 
 namespace SkySpaceAgency.Lift
@@ -234,6 +235,7 @@ namespace SkySpaceAgency.Lift
                 logger.LogInfo($"[Lift] start: goal {goal}, ascent profile {run_profile}");
             settings.SetApOverride(-1);
             StartReturnPlan();
+            ApplyReturnGoalChoice();
             ArmReturnCut();
             if (settings.goal.V == LiftGoal.PrepareTransfer || settings.goal.V == LiftGoal.Rendezvous)
                 status = LiftStatus.WaitLaunch;
@@ -255,13 +257,66 @@ namespace SkySpaceAgency.Lift
         /// <summary>The auto-staging stands down while the booster separation runs (StagingPilot reads this; false whenever no sequence runs).</summary>
         internal bool SuspendsAutoStaging => return_cut != null && return_cut.StandsDownAutoStaging;
 
+        // R3.4: what the tab shows of the separation. The last state of a sequence that is over is kept (until the next start), and a plan whose cut was
+        // never armed says why. All plain data (LiftReturnLive): nothing a reader does can touch the run.
+        LiftReturnLive return_final;
+        string return_arm_note;
+
+        /// <summary>The separation's state for the tab, or null when this run has no return plan. Never throws.</summary>
+        internal LiftReturnLive ReturnLive()
+        {
+            try
+            {
+                if (return_plan == null) return null;
+                LiftReturnCut cut = return_cut;
+                if (cut != null) return cut.Snapshot();
+                return return_final ?? LiftReturnLive.NotArmed(return_arm_note);
+            }
+            catch (System.Exception)
+            {
+                return null;
+            }
+        }
+
+        // The player chose "recover to the lower goal" and the plan found a conflict with a lower orbit to offer: the upper stack flies to it. Same
+        // mechanism as a transfer's parking orbit (a one-run override of the target apoapsis, cleared when the run ends); the player's own setting is
+        // never written. Does nothing unless the option is on, a plan exists and says so.
+        void ApplyReturnGoalChoice()
+        {
+            LiftReturnPlanResult result = return_plan?.Result;
+            if (result == null) return;
+            try
+            {
+                ConflictChoice choice = settings.plan_return_conflict.V;
+                if (choice != ConflictChoice.RecoverLowerGoal || result.Verdict == null || result.Verdict.Kind != ReturnPlanVerdictKind.Conflict) return;
+                if (settings.goal.V != LiftGoal.Orbit)
+                {
+                    logger.LogInfo($"[Lift] return plan: the lower goal is for an Orbit launch only (goal {settings.goal.V}); Lift flies to the original goal");
+                    return;
+                }
+                int? km = LiftReturnChoices.LowerGoalKm(choice, result, settings.target_Ap_km, out string why);
+                if (!km.HasValue)
+                {
+                    logger.LogInfo($"[Lift] return plan: the lower goal was not applied ({why}); Lift flies to the original goal");
+                    return;
+                }
+                logger.LogInfo(System.FormattableString.Invariant($"[Lift] return plan: your choice is the lower goal: the upper stack flies to {km.Value} km instead of {settings.target_Ap_km} km"));
+                settings.SetApOverride(km.Value);
+            }
+            catch (System.Exception e)
+            {
+                logger.LogWarning($"[Lift] return plan: the lower goal was not applied ({e.GetType().Name}: {e.Message})");
+            }
+        }
+
         void ArmReturnCut()
         {
             return_cut = null;
             if (return_plan == null) return;
             try
             {
-                return_cut = LiftReturnCut.TryCreate(settings.plan_return.V, return_plan, LiftReturnReads.ReadPlace(out _), current_vessel?.GetActiveSimVessel(), ReturnLog);
+                return_cut = LiftReturnCut.TryCreate(settings.plan_return.V, return_plan, LiftReturnReads.ReadPlace(out _), current_vessel?.GetActiveSimVessel(), ReturnLog,
+                    settings.plan_return_conflict.V, settings.plan_return_margin.V);
             }
             catch (System.Exception e)
             {
@@ -273,6 +328,7 @@ namespace SkySpaceAgency.Lift
 
         void ReturnLog(string line)
         {
+            if (line != null && (line.StartsWith("return: not armed") || line.StartsWith("return: armed"))) return_arm_note = line.Substring("return: ".Length);
             if (line.StartsWith("return: FAILED") || line.StartsWith("return: REFUSED") || line.StartsWith("return: not armed"))
                 logger.LogWarning("[Lift] " + line);
             else
@@ -284,13 +340,15 @@ namespace SkySpaceAgency.Lift
             LiftReturnCut cut = return_cut;
             return_cut = null;
             if (cut == null) return;
-            try { cut.Abort(reason); }
+            try { cut.Abort(reason); return_final = cut.Snapshot(); }
             catch (System.Exception e) { logger.LogWarning($"[Lift] return: abort failed ({e.GetType().Name}: {e.Message})"); }
         }
 
         void StartReturnPlan()
         {
             return_plan = null;
+            return_final = null;
+            return_arm_note = null;
             pending_return_refusal = null;
             try
             {
@@ -514,7 +572,11 @@ namespace SkySpaceAgency.Lift
             if (cut != null)
             {
                 cut.Tick(current_vessel, status == LiftStatus.Ascent);
-                if (cut.Finished) return_cut = null;
+                if (cut.Finished)
+                {
+                    return_final = cut.Snapshot();
+                    return_cut = null;
+                }
             }
 
             var subpilot = current_subpilot;

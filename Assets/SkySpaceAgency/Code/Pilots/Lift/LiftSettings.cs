@@ -1,5 +1,6 @@
 
 using KTools;
+using SkySpaceAgency.Return.Plan;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -108,6 +109,15 @@ namespace SkySpaceAgency.Lift
         // R3.2: plan the booster's return at the start (a read of the pad, a predicted ascent and the return budget: nothing is fired and
         // nothing is staged by it; it can only refuse the start, see LiftReturnPlan). Off by default: Lift then runs exactly as before.
         public Setting<bool> plan_return = new ("lift.plan_return", false);
+
+        // R3.4: the three choices of the return plan, frozen at the start of a run (LiftReturnChoices says how each one is read; they only matter
+        // while plan_return is on).
+        // The margin kept on top of boostback + entry + landing, in percent (the user's decision of 2026-12-12: 15).
+        public ClampSetting<float> plan_return_margin = new ("lift.plan_return_margin", LiftReturnChoices.MarginDefaultPercent, LiftReturnChoices.MarginMinPercent, LiftReturnChoices.MarginMaxPercent);
+        // What Lift does when the booster's budget and the upper stage's goal clash (the user's decision of 2026-12-12: recover anyway, warn).
+        public EnumSetting<ConflictChoice> plan_return_conflict = new ("lift.plan_return_conflict", LiftReturnSeparationGate.DefaultConflictChoice);
+        // The booster stage: -1 = Auto (the plan proposes one), else the game's stage number the player chose.
+        public Setting<int> plan_return_stage = new ("lift.plan_return_stage", LiftReturnChoices.AutoStage);
 
         public Setting<bool> heading_correction = new ("lift.heading_correction", true);
 

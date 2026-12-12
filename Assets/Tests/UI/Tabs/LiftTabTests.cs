@@ -59,10 +59,76 @@ public class LiftTabTests
     {
         var tab = Built();
         var keys = SettingKeys(tab.Settings);
-        Assert.AreEqual(30, keys.Count, "LiftSettings holds 30 keys");
+        // 30 before R3.4, which added lift.plan_return_margin, lift.plan_return_conflict and lift.plan_return_stage.
+        Assert.AreEqual(33, keys.Count, "LiftSettings holds 33 keys");
         foreach (string k in keys)
             Assert.IsTrue(AppBind.Bound.Contains(k), "no control for " + k);
         Assert.IsTrue(AppBind.Bound.Contains(StagingSettings.auto_staging.key), "auto staging switch");
+    }
+
+    [Test]
+    public void ThePlanReturnChoices_HaveTheUsersDefaults_AndTheirKeys()
+    {
+        var s = Built().Settings;
+        Assert.AreEqual("lift.plan_return_margin", s.plan_return_margin.key);
+        Assert.AreEqual("lift.plan_return_conflict", s.plan_return_conflict.path);
+        Assert.AreEqual("lift.plan_return_stage", s.plan_return_stage.key);
+        Assert.IsFalse(s.plan_return.V, "the option stays off by default");
+        Assert.AreEqual(15f, s.plan_return_margin.V, 1e-6f);
+        Assert.AreEqual(SkySpaceAgency.Return.Plan.ConflictChoice.RecoverOriginalGoal, s.plan_return_conflict.V);
+        Assert.AreEqual(-1, s.plan_return_stage.V, "Auto");
+    }
+
+    [Test]
+    public void TheReturnGroup_IsHiddenUntilThePlanReturnOptionIsOn()
+    {
+        var tab = Built();
+        tab.Tick();
+        Assert.IsFalse(Shown(tab.ReturnGroup), "off: nothing of the return plan shows");
+        var was = tab.Settings.plan_return.V;
+        try
+        {
+            tab.Settings.plan_return.V = true;
+            tab.Tick();
+            Assert.IsTrue(Shown(tab.ReturnGroup));
+            Assert.AreEqual("Not checked", tab.ReturnPill.Text);
+            Assert.AreEqual("Auto", tab.ReturnStage.Value, "no plan and no vessel: Auto alone");
+            Assert.IsFalse(tab.ReturnCheckButton.enabledSelf, "without a game the check cannot run");
+            Assert.DoesNotThrow(() => { tab.Tick(); tab.Tick(); });
+        }
+        finally
+        {
+            tab.Settings.plan_return.V = was;
+        }
+    }
+
+    [Test]
+    public void TheConflictSelector_FollowsAndWritesTheSetting()
+    {
+        var tab = Built();
+        var s = tab.Settings;
+        var was = s.plan_return_conflict.V;
+        try
+        {
+            Assert.AreEqual(0, tab.ReturnConflict.Selected);
+            tab.ReturnConflict.Select(2);
+            Assert.AreEqual(SkySpaceAgency.Return.Plan.ConflictChoice.ExpendBooster, s.plan_return_conflict.V);
+            tab.ReturnConflict.Select(1);
+            Assert.AreEqual(SkySpaceAgency.Return.Plan.ConflictChoice.RecoverLowerGoal, s.plan_return_conflict.V);
+        }
+        finally
+        {
+            s.plan_return_conflict.V = was;
+        }
+    }
+
+    [Test]
+    public void TheSample_DoesNotShowARealLookingReturnPlan()
+    {
+        var tab = Built();
+        tab.ShowSample();
+        tab.Tick();
+        Assert.IsFalse(Shown(tab.ReturnGroup), "the mockup's values never reach the return plan");
     }
 
     [Test]
