@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SkySpaceAgency.Return.Pilot;
 using SkySpaceAgency.Return.Pilot.Game;
 using UnityEngine.UIElements;
 
@@ -14,8 +15,11 @@ namespace SkySpaceAgency.AppUI
     /// the coast, then hand it to the Land pilot (entry guidance, landing burn, touch down onto the chosen place).
     /// The Return keeps following Land: the tab shows the pilot's status line (Land's own while it flies), the phase
     /// strip (entry burn, landing burn, landed), the three clearance checks and the refusal reasons, and Abort stops Land.
-    /// Start and Abort are disabled without a pilot (the editor); every other control stays disabled, and the
-    /// "Planned" badge stays until a booster has landed in game.
+    /// Start and Abort are disabled without a pilot (the editor).
+    /// R2.5, the tab live: a marker on the profile drawing follows the pilot's path progress; the Booster box, the recovery
+    /// line, the Separate-at tile and the Landing tile show what the pilot read (and call the 600 m/s landing reserve a
+    /// placeholder). The three switches (start on taking control, record, ditch at sea) belong to later steps: they stay
+    /// disabled and say so. The "Planned" badge stays until a booster has landed in game.
     /// </summary>
     public class ReturnTab : AppTab
     {
@@ -24,7 +28,7 @@ namespace SkySpaceAgency.AppUI
         public override string Label => "Return";
         public override string Badge => "Planned";
 
-        public const string PlannedMessage = "Planned: Start flies the return to the end of the coast, then Land takes it down (not tested in game yet)";
+        public const string PlannedMessage = ReturnLiveModel.PlannedPillText;
         public const string ActionNote = "Planned: Start flies separation, flip, boostback and coast, then hands over to Land for the entry and the landing";
 
         public static readonly string[] Phases = { "Separation", "Clearance", "Flip", "Boostback", "Entry burn", "Landing burn", "Landed" };
@@ -32,6 +36,14 @@ namespace SkySpaceAgency.AppUI
         public static readonly string[] Checks = { "Distance over 60 m", "Upper stage out of the plume", "Paths never closer than 40 m" };
 
         readonly List<VisualElement> _disabled = new();
+        // The boxes and tiles that show what the pilot read: dimmed while there is nothing to show yet.
+        readonly List<VisualElement> _live = new();
+        VisualElement _foundBox, _foundDot;
+        bool _dimmed;
+        string _lastTitle, _lastDetail, _lastFound, _lastBudgetNote;
+        bool _lastFoundOk;
+        string _lastKeep, _lastBoost, _lastLanding, _lastSeparate;
+
         readonly List<VisualElement> _checkDots = new();
 
         readonly string[] _lastDotState = new string[3];
@@ -71,17 +83,20 @@ namespace SkySpaceAgency.AppUI
             booster.Add(PlannedPill);
 
             var stage = Ui.Box("ssa-return-box");
-            StageTitle = Ui.Label("Booster stage", "ssa-return-box__title");
-            StageDetail = Ui.Label("chosen from the vessel's stages", "ssa-return-box__detail");
+            StageTitle = Ui.Label(ReturnLiveModel.IdleStageTitle, "ssa-return-box__title");
+            StageDetail = Ui.Label(ReturnLiveModel.IdleStageDetail, "ssa-return-box__detail");
             stage.Add(StageTitle);
             stage.Add(StageDetail);
-            booster.Add(Disable(stage));
+            booster.Add(Live(stage));
 
             var found = Ui.Box("ssa-return-found");
-            found.Add(Ui.Box("ssa-dot"));
-            FoundText = Ui.Label("Recovery computer: looked for at separation", "ssa-return-found__text");
+            _foundDot = Ui.Box("ssa-dot");
+            found.Add(_foundDot);
+            FoundText = Ui.Label("", "ssa-return-found__text");
             found.Add(FoundText);
-            booster.Add(Disable(found));
+            _foundBox = found;
+            booster.Add(Live(found));
+            SetFound(ReturnLiveModel.RecoveryNotUsed, false);
 
             // The live part: the places list, the box, the ways to get a place (return points, R1).
             Places = new ReturnPlacesBlock(Context);
@@ -91,9 +106,11 @@ namespace SkySpaceAgency.AppUI
             RefusalNote.Set("");
             booster.Add(RefusalNote);
 
-            booster.Add(Disable(new AppSwitch("Start Return on taking control", false)));
-            booster.Add(Disable(new AppSwitch("Record the booster", false)));
-            booster.Add(Disable(new AppSwitch("Ditch at sea if short", false)));
+            // Planned (R4, R5): no settings key behind them, so they stay disabled and say so.
+            booster.Add(Planned(new AppSwitch("Start Return on taking control", false)));
+            booster.Add(Planned(new AppSwitch("Record the booster", false)));
+            booster.Add(Planned(new AppSwitch("Ditch at sea if short", false)));
+            booster.Add(new AppNote(ReturnLiveModel.PlannedSwitchesNote));
             page.Plan.Add(booster);
 
             // ---- Return profile ----
@@ -109,11 +126,12 @@ namespace SkySpaceAgency.AppUI
             SeparateTile = new AppTile("Separate at", "—", "T+");
             BoostbackTile = new AppTile("Boostback", "—", "m/s");
             LandingTile = new AppTile("Landing", "—", "m/s");
+            _lastKeep = _lastBoost = _lastLanding = _lastSeparate = ReturnLiveModel.Dash;
             tiles.Add(KeepTile);
             tiles.Add(SeparateTile);
             tiles.Add(BoostbackTile);
             tiles.Add(LandingTile);
-            budget.Add(Disable(tiles));
+            budget.Add(Live(tiles));
             budget.Add(Ui.Label("CLEARANCE AT SEPARATION", "ssa-section-title"));
             foreach (string check in Checks)
             {
@@ -142,6 +160,7 @@ namespace SkySpaceAgency.AppUI
             AbortButton.SetEnabled(false);
             ReturnButton = page.Actions.AddButton("Return", AppButton.Kind.Main, OnStart);
             ReturnButton.SetEnabled(false);
+            SetDim(true);
         }
 
         ReturnPilot Pilot => Context.Pilot<ReturnPilot>();
@@ -175,13 +194,15 @@ namespace SkySpaceAgency.AppUI
             catch (Exception e) { Log($"tick: {e.GetType().Name}: {e.Message}"); }
         }
 
-        // Buttons, status line, phase, clearance dots and notes from the pilot (nothing to show without one).
+        // Buttons, status line, phase, clearance dots, notes, the booster boxes, the tiles and the marker from the pilot
+        // (nothing to show without one).
         void Refresh(ReturnPilot pilot)
         {
             if (pilot == null)
             {
                 ReturnButton.SetEnabled(false);
                 AbortButton.SetEnabled(false);
+                ProfileView.SetMarker(double.NaN);
                 return;
             }
             bool running = pilot.isRunning;
@@ -215,13 +236,58 @@ namespace SkySpaceAgency.AppUI
             SetDot(2, view.Path);
             ClearanceNote.Set(running ? view.Text : "");
 
+            RefreshLive(pilot, running);
+        }
+
+        // R2.5: the live boxes. Everything comes from the pilot's own properties (filled at Start and by its existing reads):
+        // nothing here reads the game, and a box is only written when its text changed.
+        void RefreshLive(ReturnPilot pilot, bool running)
+        {
+            BoosterFacts facts = pilot.Booster;
+            bool ranOrRefused = running || pilot.HandedOff || pilot.HandedToLand || pilot.Phase != ReturnPhase.Idle;
+            SetDim(!ranOrRefused && !facts.HasVessel && facts.Recovery == RecoveryLookup.NotRead);
+
+            SetText(StageTitle, ReturnLiveModel.StageTitle(facts), ref _lastTitle);
+            SetText(StageDetail, ReturnLiveModel.StageDetail(facts), ref _lastDetail);
+            string foundText = ReturnLiveModel.RecoveryLine(facts, out bool foundOk);
+            if (foundText != _lastFound || foundOk != _lastFoundOk)
+                SetFound(foundText, foundOk);
+
             var budget = pilot.Budget;
-            if (budget != null && (running || pilot.HandedOff || pilot.HandedToLand))
-            {
-                KeepTile.SetValue(double.IsNaN(budget.NeededDv) ? "—" : budget.NeededDv.ToString("0"));
-                BoostbackTile.SetValue(double.IsNaN(pilot.BoostbackDv) ? "—" : pilot.BoostbackDv.ToString("0"));
-                BudgetNote.Set("Keep counts a 600 m/s landing reserve and no entry burn: Land flies the entry and the landing and sizes its own burns.");
-            }
+            bool budgetShown = budget != null && ranOrRefused;
+            SetTile(KeepTile, budgetShown ? ReturnLiveModel.Dv(budget.NeededDv) : ReturnLiveModel.Dash, null, ref _lastKeep);
+            SetTile(BoostbackTile, budgetShown ? ReturnLiveModel.Dv(pilot.BoostbackDv) : ReturnLiveModel.Dash, null, ref _lastBoost);
+            SetTile(LandingTile, budgetShown ? ReturnLiveModel.Dv(pilot.LandingDvPlaceholder) : ReturnLiveModel.Dash,
+                budgetShown ? ReturnLiveModel.LandingUnit : "m/s", ref _lastLanding);
+            SetTile(SeparateTile, ReturnLiveModel.SeparateAt(facts), null, ref _lastSeparate);
+            SetText(BudgetNote, budgetShown ? ReturnLiveModel.BudgetNote(pilot.LandingDvPlaceholder) : "", ref _lastBudgetNote);
+
+            ProfileView.SetMarker(ReturnLiveModel.MarkerProgress(pilot.Phase, pilot.PathProgress));
+        }
+
+        static void SetText(Label label, string text, ref string last)
+        {
+            if (text == last) return;
+            last = text;
+            if (label is AppNote note) note.Set(text);
+            else label.text = text;
+        }
+
+        static void SetTile(AppTile tile, string value, string unit, ref string last)
+        {
+            string key = value + "|" + unit;
+            if (key == last) return;
+            last = key;
+            tile.SetValue(value, unit);
+        }
+
+        void SetFound(string text, bool ok)
+        {
+            _lastFound = text;
+            _lastFoundOk = ok;
+            FoundText.text = text;
+            _foundBox?.EnableInClassList("ssa-return-found--neutral", !ok);
+            _foundDot?.EnableInClassList("ssa-dot--neutral", !ok);
         }
 
         void SetDot(int index, CheckState state)
@@ -239,6 +305,27 @@ namespace SkySpaceAgency.AppUI
 
         public override void OnWindowClosed() => Places?.OnWindowClosed();
 
+        // A box or tile that shows what the pilot read: dimmed while there is nothing yet.
+        T Live<T>(T e) where T : VisualElement
+        {
+            _live.Add(e);
+            return e;
+        }
+
+        void SetDim(bool dim)
+        {
+            if (dim == _dimmed) return;
+            _dimmed = dim;
+            foreach (var e in _live) e.EnableInClassList("ssa-return--dim", dim);
+        }
+
+        // A switch of a later step of the roadmap: disabled, and it says why.
+        T Planned<T>(T e) where T : VisualElement
+        {
+            e.tooltip = ReturnLiveModel.PlannedSwitchTip;
+            return Disable(e);
+        }
+
         T Disable<T>(T e) where T : VisualElement
         {
             e.SetEnabled(false);
@@ -253,7 +340,8 @@ namespace SkySpaceAgency.AppUI
             StageTitle.text = "Stage 1 · booster";
             StageDetail.text = "3 engines · grid fins · legs";
             Places.ShowSample();
-            FoundText.text = "Recovery Computer found (SM)";
+            SetFound("Recovery Computer found (SM)", true);
+            SetDim(false);
             KeepTile.SetValue("640");
             SeparateTile.SetValue("2:24");
             BoostbackTile.SetValue("310");

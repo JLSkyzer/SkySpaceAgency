@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -52,6 +53,40 @@ namespace SkySpaceAgency.AppUI
             return p;
         }
 
+        /// <summary>The samples of <see cref="Return"/> minus one: ReturnProgress' anchors (12, 16, 16 and 8 samples between the events) count in them.</summary>
+        public const int ReturnSegments = 52;
+
+        static List<Vector2> _returnPath;
+
+        /// <summary>
+        /// Where a progress along the Return path (0 at the separation, 1 at the pad: ReturnProgress.At) lies, in the unit frame, on
+        /// the SAME 52-segment polyline the dashes are drawn along, so the marker never leaves the drawn path. Progress is clamped
+        /// to 0..1; false (nothing to draw) for NaN or infinity.
+        /// </summary>
+        public static bool TryPointAt(double progress, out Vector2 point)
+        {
+            _returnPath ??= Return();
+            return TryPointAt(_returnPath, progress, out point);
+        }
+
+        public static bool TryPointAt(IReadOnlyList<Vector2> path, double progress, out Vector2 point)
+        {
+            point = default;
+            if (path == null || path.Count < 2 || double.IsNaN(progress) || double.IsInfinity(progress)) return false;
+            double t = Math.Max(0, Math.Min(1, progress)) * (path.Count - 1);
+            int i = Math.Min((int)Math.Floor(t), path.Count - 2);
+            point = Vector2.Lerp(path[i], path[i + 1], (float)(t - i));
+            return true;
+        }
+
+        /// <summary>Whether the marker has to be drawn again: it appeared, vanished, or moved by more than <paramref name="epsilon"/> (unit frame).</summary>
+        public static bool MarkerMoved(Vector2? last, Vector2? next, float epsilon = 0.0005f)
+        {
+            if (last.HasValue != next.HasValue) return true;
+            if (!last.HasValue) return false;
+            return Vector2.Distance(last.Value, next.Value) > epsilon;
+        }
+
         /// <summary>
         /// The dashes of a polyline (dash and gap in the same units as the points): pairs of points,
         /// start then end of each dash, every one of them on the polyline.
@@ -89,14 +124,15 @@ namespace SkySpaceAgency.AppUI
     /// <summary>
     /// The Return page's centre view: a side view of a booster recovery as the mockup draws it (ascent,
     /// separation and the keep-out cone, flip and boostback, the dashed way back with its entry and
-    /// landing burns, the pad). There is no Return pilot yet, so it is an illustration of what the
-    /// pilot will fly, not live data.
+    /// landing burns, the pad), and a live marker (R2.5): the vessel's place along the way back, from the
+    /// pilot's path progress. The path itself is the mockup's illustration, not the real trajectory.
     /// </summary>
     public class ReturnProfileView : VisualElement
     {
         readonly List<Vector2> _ascent = ReturnProfileGeometry.Ascent();
         readonly List<Vector2> _return = ReturnProfileGeometry.Return();
         readonly List<(Label label, Vector2 at)> _labels = new();
+        Vector2? _marker;
 
         public ReturnProfileView()
         {
@@ -114,6 +150,21 @@ namespace SkySpaceAgency.AppUI
         }
 
         public int LabelCount => _labels.Count;
+
+        /// <summary>Where the live marker is drawn (unit frame), or null when it is hidden.</summary>
+        public Vector2? Marker => _marker;
+
+        /// <summary>
+        /// Puts the marker at a progress along the Return path (0 at the separation, 1 at the pad), or hides it for NaN. The view is
+        /// redrawn only when the marker appeared, vanished or moved by a visible step.
+        /// </summary>
+        public void SetMarker(double progress)
+        {
+            Vector2? next = ReturnProfileGeometry.TryPointAt(progress, out Vector2 p) ? p : (Vector2?)null;
+            if (!ReturnProfileGeometry.MarkerMoved(_marker, next)) return;
+            _marker = next;
+            MarkDirtyRepaint();
+        }
 
         void Note(string text, Vector2 at, string kind)
         {
@@ -205,6 +256,18 @@ namespace SkySpaceAgency.AppUI
             Dot(p, Map(r, ReturnProfileGeometry.Flip), 7 * k, SsaPalette.Node);
             Dot(p, Map(r, ReturnProfileGeometry.EntryBurn), 7 * k, SsaPalette.Gold);
             Dot(p, Map(r, ReturnProfileGeometry.LandingBurn), 7 * k, SsaPalette.Gold);
+
+            // The live marker: a white core in a cyan ring (the pad ring's colour), over everything else.
+            if (_marker.HasValue)
+            {
+                Vector2 c = Map(r, _marker.Value);
+                p.strokeColor = SsaPalette.Cyan;
+                p.lineWidth = 2 * k;
+                p.BeginPath();
+                p.Arc(c, 9 * k, 0, 360);
+                p.Stroke();
+                Dot(p, c, 5 * k, SsaPalette.Text);
+            }
         }
 
         static void Dot(Painter2D p, Vector2 c, float radius, Color color)

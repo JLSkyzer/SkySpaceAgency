@@ -256,7 +256,8 @@ public class SettingsTabTests
         Assert.IsNull(tab.Hud);
         StringAssert.Contains("Planned", tab.PlannedPill.Text);
         StringAssert.StartsWith("Planned", tab.Page.Actions.Note);
-        Assert.Greater(tab.DisabledControls.Count, 5);
+        // R2.5: the booster box, the recovery line and the tiles are live now; the three planned switches are what stays disabled.
+        Assert.AreEqual(3, tab.DisabledControls.Count);
         foreach (var e in tab.DisabledControls)
             Assert.IsFalse(e.enabledSelf, e.GetType().Name);
         foreach (var b in tab.Page.Actions.Buttons)
@@ -265,6 +266,149 @@ public class SettingsTabTests
             Assert.IsFalse(s.enabledInHierarchy, "switch enabled");
         Assert.AreEqual(ReturnTab.Phases.Length, tab.Page.Timeline.Model.Steps.Count);
         Assert.AreEqual("—", tab.KeepTile.Value);
+        Assert.AreEqual("—", tab.SeparateTile.Value);
+        Assert.IsNull(tab.ProfileView.Marker, "no run: no marker");
+        Assert.AreEqual("Booster", tab.StageTitle.text);
+        Assert.AreEqual(ReturnLiveModel.RecoveryNotUsed, tab.FoundText.text);
+    }
+
+    [Test]
+    public void Return_PlannedPillAndSwitches_TellTheTruth()
+    {
+        var tab = new ReturnTab(AppTabContext.Editor());
+        tab.Build();
+        StringAssert.Contains("Start flies the return", tab.PlannedPill.Text);
+        StringAssert.Contains("auto-start", tab.PlannedPill.Text);
+        StringAssert.Contains("recording", tab.PlannedPill.Text);
+        foreach (var e in tab.DisabledControls)
+        {
+            Assert.IsInstanceOf<AppSwitch>(e);
+            StringAssert.Contains("Planned", e.tooltip);
+        }
+        Assert.IsTrue(tab.Page.Query<AppNote>().ToList().Any(n => n.text == ReturnLiveModel.PlannedSwitchesNote));
+    }
+
+    [Test]
+    public void Return_ShowSample_ThenTick_KeepsTheSampleAndNoMarker()
+    {
+        var tab = new ReturnTab(AppTabContext.Editor());
+        tab.Build();
+        tab.ShowSample();
+        tab.Tick();   // no pilot in the editor: the capture is left alone
+        Assert.AreEqual("640", tab.KeepTile.Value);
+        Assert.AreEqual("Recovery Computer found (SM)", tab.FoundText.text);
+        Assert.IsNull(tab.ProfileView.Marker);
+    }
+
+    [Test]
+    public void ReturnProfileView_SetMarker_ShowsMovesAndHides()
+    {
+        var view = new ReturnProfileView();
+        Assert.IsNull(view.Marker);
+        view.SetMarker(0);
+        Assert.IsTrue(view.Marker.HasValue);
+        Assert.AreEqual(ReturnProfileGeometry.Separation.x, view.Marker.Value.x, 1e-5f);
+        view.SetMarker(1);
+        Assert.AreEqual(ReturnProfileGeometry.Pad.x, view.Marker.Value.x, 1e-5f);
+        view.SetMarker(double.NaN);
+        Assert.IsNull(view.Marker);
+    }
+
+    // ---- the live marker's geometry (R2.5) ----
+
+    [Test]
+    public void ReturnGeometry_Marker_EndpointsAndAnchorsAreOnTheDrawnPath()
+    {
+        Assert.AreEqual(ReturnProfileGeometry.ReturnSegments + 1, ReturnProfileGeometry.Return().Count);
+        Vector2 p;
+        Assert.IsTrue(ReturnProfileGeometry.TryPointAt(0, out p));
+        Assert.AreEqual(0, Vector2.Distance(p, ReturnProfileGeometry.Separation), 1e-5f);
+        Assert.IsTrue(ReturnProfileGeometry.TryPointAt(1, out p));
+        Assert.AreEqual(0, Vector2.Distance(p, ReturnProfileGeometry.Pad), 1e-5f);
+        // The same anchors ReturnProgress uses: flip, entry burn, landing burn.
+        Assert.IsTrue(ReturnProfileGeometry.TryPointAt(SkySpaceAgency.Return.Pilot.ReturnProgress.FlipAt, out p));
+        Assert.AreEqual(0, Vector2.Distance(p, ReturnProfileGeometry.Flip), 1e-4f);
+        Assert.IsTrue(ReturnProfileGeometry.TryPointAt(SkySpaceAgency.Return.Pilot.ReturnProgress.EntryBurnAt, out p));
+        Assert.AreEqual(0, Vector2.Distance(p, ReturnProfileGeometry.EntryBurn), 1e-4f);
+        Assert.IsTrue(ReturnProfileGeometry.TryPointAt(SkySpaceAgency.Return.Pilot.ReturnProgress.LandingBurnAt, out p));
+        Assert.AreEqual(0, Vector2.Distance(p, ReturnProfileGeometry.LandingBurn), 1e-4f);
+    }
+
+    [Test]
+    public void ReturnGeometry_Marker_MovesAlongThePathWithoutLeavingIt()
+    {
+        var path = ReturnProfileGeometry.Return();
+        float travelled = 0, pathLength = 0;
+        for (int i = 1; i < path.Count; i++) pathLength += Vector2.Distance(path[i - 1], path[i]);
+        Vector2 last = default;
+        for (int i = 0; i <= 200; i++)
+        {
+            Assert.IsTrue(ReturnProfileGeometry.TryPointAt(i / 200.0, out Vector2 p));
+            if (i > 0) travelled += Vector2.Distance(last, p);
+            last = p;
+            // On the polyline: within a hair of one of its segments.
+            float best = float.MaxValue;
+            for (int k = 1; k < path.Count; k++) best = Mathf.Min(best, DistanceToSegment(p, path[k - 1], path[k]));
+            Assert.Less(best, 1e-4f);
+        }
+        // Moving in equal steps of progress covers the whole path, never backwards.
+        Assert.AreEqual(pathLength, travelled, pathLength * 0.02f);
+    }
+
+    [Test]
+    public void ReturnGeometry_Marker_ProgressIsMonotonicAlongTheDrawing()
+    {
+        // The Return path runs downrange to the pad: x falls from the flip on, and the point never jumps.
+        Vector2 prev = default;
+        for (int i = 0; i <= 520; i++)
+        {
+            ReturnProfileGeometry.TryPointAt(i / 520.0, out Vector2 p);
+            if (i > 0) Assert.Less(Vector2.Distance(prev, p), 0.02f, "no jump at " + i);
+            prev = p;
+        }
+        ReturnProfileGeometry.TryPointAt(SkySpaceAgency.Return.Pilot.ReturnProgress.FlipAt, out Vector2 flip);
+        ReturnProfileGeometry.TryPointAt(SkySpaceAgency.Return.Pilot.ReturnProgress.EntryBurnAt, out Vector2 entry);
+        ReturnProfileGeometry.TryPointAt(SkySpaceAgency.Return.Pilot.ReturnProgress.LandingBurnAt, out Vector2 landing);
+        ReturnProfileGeometry.TryPointAt(1, out Vector2 pad);
+        Assert.Greater(flip.x, entry.x);
+        Assert.Greater(entry.x, landing.x);
+        Assert.Greater(landing.x, pad.x - 1e-4f);
+        Assert.Less(flip.y, entry.y);
+        Assert.Less(entry.y, landing.y);
+        Assert.Less(landing.y, pad.y);
+    }
+
+    [Test]
+    public void ReturnGeometry_Marker_ClampsAndHidesForNaN()
+    {
+        ReturnProfileGeometry.TryPointAt(0, out Vector2 start);
+        ReturnProfileGeometry.TryPointAt(1, out Vector2 end);
+        Assert.IsTrue(ReturnProfileGeometry.TryPointAt(-5, out Vector2 below));
+        Assert.IsTrue(ReturnProfileGeometry.TryPointAt(7, out Vector2 above));
+        Assert.AreEqual(start, below);
+        Assert.AreEqual(end, above);
+        Assert.IsFalse(ReturnProfileGeometry.TryPointAt(double.NaN, out _));
+        Assert.IsFalse(ReturnProfileGeometry.TryPointAt(double.PositiveInfinity, out _));
+        Assert.IsFalse(ReturnProfileGeometry.TryPointAt(null, 0.5, out _));
+        Assert.IsFalse(ReturnProfileGeometry.TryPointAt(new List<Vector2> { Vector2.zero }, 0.5, out _));
+    }
+
+    [Test]
+    public void ReturnGeometry_MarkerMoved_RedrawsOnlyOnAVisibleChange()
+    {
+        Assert.IsFalse(ReturnProfileGeometry.MarkerMoved(null, null));
+        Assert.IsTrue(ReturnProfileGeometry.MarkerMoved(null, Vector2.one));
+        Assert.IsTrue(ReturnProfileGeometry.MarkerMoved(Vector2.one, null));
+        Assert.IsFalse(ReturnProfileGeometry.MarkerMoved(Vector2.one, Vector2.one + new Vector2(0.0001f, 0)));
+        Assert.IsTrue(ReturnProfileGeometry.MarkerMoved(Vector2.one, Vector2.one + new Vector2(0.01f, 0)));
+    }
+
+    static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)
+    {
+        Vector2 ab = b - a;
+        float len2 = ab.sqrMagnitude;
+        float t = len2 <= 0 ? 0 : Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2);
+        return Vector2.Distance(p, a + ab * t);
     }
 
     [Test]

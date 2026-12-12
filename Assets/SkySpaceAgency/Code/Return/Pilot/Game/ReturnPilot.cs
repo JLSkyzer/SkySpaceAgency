@@ -84,6 +84,11 @@ namespace SkySpaceAgency.Return.Pilot.Game
         /// <summary>The Δv of the landing burn the budget used (still a placeholder in R2.4: Land's 600 m/s boost-back reserve).</summary>
         public double LandingDvPlaceholder { get; private set; } = double.NaN;
         public int UiStep => ReturnPhases.UiStep(state);
+        /// <summary>
+        /// R2.5, read-only for the tab: what the pilot read of the booster at the last Start or refusal (vessel name, engine and stage
+        /// counts), and of Redux's recovery point for it (looked at again every 2 s while none is found). Never written per frame.
+        /// </summary>
+        public BoosterFacts Booster { get; private set; } = BoosterFacts.None;
 
         public const string HandOffText = "Return coast complete: Land was not started. Throttle 0, SAS on retrograde.";
 
@@ -247,6 +252,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
             Clearance = ReturnClearanceView.Unknown();
             BoostbackDv = double.NaN;
             LandingDvPlaceholder = double.NaN;
+            Booster = BoosterFacts.None;
             refusals.Clear();
             StartRefusal = null;
 

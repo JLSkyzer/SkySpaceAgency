@@ -36,9 +36,13 @@
 .ssa-app Label.ssa-about__line.ssa-settings-link { color: var(--cyan); margin-top: 10px; }
 .ssa-app Label.ssa-about__line.ssa-settings-link:hover { color: var(--text); }
 
-/* ---- RETURN (return.svg), a planned page: every control disabled ---- */
+/* ---- RETURN (return.svg): the planned switches stay disabled, the rest follows the pilot (R2.5) ---- */
 .ssa-app .ssa-return .ssa-return--disabled:disabled { opacity: 0.55; }
 .ssa-app .ssa-return .ssa-button.ssa-return--disabled:disabled { opacity: 0.45; }
+/* R2.5: the live boxes (booster, recovery line, tiles) are dimmed only while the pilot has nothing to show yet. */
+.ssa-app .ssa-return .ssa-return--dim { opacity: 0.55; }
+.ssa-app .ssa-return-found.ssa-return-found--neutral { border-color: var(--line); background-color: var(--night); }
+.ssa-app .ssa-return-found.ssa-return-found--neutral Label.ssa-return-found__text { color: var(--muted); }
 .ssa-app .ssa-return .ssa-return__planned { margin-top: 0; margin-bottom: 8px; min-height: 32px; }
 .ssa-app .ssa-return .ssa-switch { height: 33px; }
 .ssa-app .ssa-return .ssa-button-row { margin-bottom: 4px; }

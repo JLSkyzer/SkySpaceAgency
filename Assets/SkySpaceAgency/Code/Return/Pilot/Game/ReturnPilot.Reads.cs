@@ -57,6 +57,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
                 input.SurfaceSpeedMps = Safe(() => current_vessel.VesselVehicle.SurfaceSpeed, double.NaN);
                 input.PeriapsisAltitudeM = PeriapsisAltitude(v, now);
                 input.EngineCount = engines.ReadEngines(v).Count;
+                Booster = ReadBoosterFacts(v, input.EngineCount);   // R2.5: for the tab, also when the start is refused below
                 // R2.4: the hand-over to Land needs Redux's impact prediction on a body with air: say it now, not at the end of the coast.
                 input.RelayProblem = ReturnRelay.StartProblem(input.BodyHasAtmosphere,
                     input.BodyHasAtmosphere ? Safe(() => ReduxImpactPrediction.AtmoSettingsProblem(), null) : null);
@@ -161,6 +162,16 @@ namespace SkySpaceAgency.Return.Pilot.Game
             if (predictions.Predict(ReturnPhase.Separation, now, impactLat, impactLon))
                 logger.LogInfo(PredictionLog.FormatPrediction(predictions.Records[predictions.Records.Count - 1]));
             return true;
+        }
+
+        // R2.5: the booster's name, its engine and stage counts, and Redux's recovery point for it (one read of the Stage Recovery
+        // records), once per Start. Every read is optional: what the game does not give stays unknown.
+        BoosterFacts ReadBoosterFacts(VesselComponent v, int engineCount)
+        {
+            string name = Safe(() => v.Name, null);
+            int stages = Safe(() => v.SimulationObject?.Staging?.StageCount ?? -1, -1);
+            ClearanceReads.BoosterLookup look = ClearanceReads.LookupBooster(PilotVessel.IdOf(v));
+            return new BoosterFacts(name, engineCount, stages, look.Recovery, look.Met, look.Status);
         }
 
         BoostBackBurn CreateBoost()
@@ -314,8 +325,12 @@ namespace SkySpaceAgency.Return.Pilot.Game
 
             if (parent_hint == null && now >= next_hint_UT)
             {
-                parent_hint = ClearanceReads.ParentHint(vessel_id);
+                // One read of the Stage Recovery records gives the upper stage's GUID and the recovery point's facts (R2.5).
+                ClearanceReads.BoosterLookup look = ClearanceReads.LookupBooster(vessel_id);
+                parent_hint = look.ParentHint;
                 next_hint_UT = now + 2;
+                if (look.Recovery != RecoveryLookup.NotRead)
+                    Booster = Booster.WithRecovery(look.Recovery, look.Met, look.Status);
             }
 
             ClearanceRead read = ClearanceReads.Read(vessel, ClearanceReads.DefaultSearchRadiusM, burnDirection, parent_hint);

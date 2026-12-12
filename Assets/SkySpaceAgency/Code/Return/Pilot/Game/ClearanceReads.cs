@@ -258,27 +258,36 @@ namespace SkySpaceAgency.Return.Pilot.Game
         }
 
         /// <summary>The Redux record's parent GUID for the booster (the newest record of that booster), or null.</summary>
-        public static string ParentHint(string boosterId)
+        public static string ParentHint(string boosterId) => LookupBooster(boosterId).ParentHint;
+
+        /// <summary>What one read of Redux's Stage Recovery says about a booster (R2.5: the tab's recovery line and "Separate at" tile).</summary>
+        public readonly struct BoosterLookup
+        {
+            public readonly string ParentHint;
+            public readonly RecoveryLookup Recovery;
+            public readonly double Met;
+            public readonly string Status;
+            public BoosterLookup(string parentHint, RecoveryLookup recovery, double met, string status)
+            {
+                ParentHint = parentHint; Recovery = recovery; Met = met; Status = status;
+            }
+        }
+
+        /// <summary>One read of the Stage Recovery records for a booster: the upper stage's GUID and the recovery point's facts. Never throws.</summary>
+        public static BoosterLookup LookupBooster(string boosterId)
         {
             try
             {
-                string want = UpperStagePick.Normalize(boosterId);
-                if (want == null) return null;
+                if (UpperStagePick.Normalize(boosterId) == null)
+                    return new BoosterLookup(null, RecoveryLookup.NotRead, double.NaN, null);
                 BridgeState state = StageRecoveryAccess.Read();
-                if (!state.Available) return null;
-                string found = null;
-                double newest = double.NegativeInfinity;
-                foreach (BridgeRecord r in state.Records)
-                {
-                    if (r == null || UpperStagePick.Normalize(r.VesselGuid) != want || string.IsNullOrEmpty(r.ParentVesselGuid)) continue;
-                    double t = double.IsNaN(r.CapturedUT) ? double.NegativeInfinity : r.CapturedUT;
-                    if (found == null || t >= newest) { found = r.ParentVesselGuid; newest = t; }
-                }
-                return found;
+                RecoveryLookup kind = BoosterRecordPick.Describe(state.Available, state.Available ? BoosterRecordPick.Newest(state.Records, boosterId) : null,
+                    out double met, out string status);
+                return new BoosterLookup(state.Available ? BoosterRecordPick.NewestParent(state.Records, boosterId) : null, kind, met, status);
             }
             catch (Exception)
             {
-                return null;
+                return new BoosterLookup(null, RecoveryLookup.Unavailable, double.NaN, null);
             }
         }
 
