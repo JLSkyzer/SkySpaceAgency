@@ -143,6 +143,17 @@ namespace SkySpaceAgency.Return.Pilot.Game
                 string hint = parentHintId ?? ParentHint(boosterId);
                 bool boosterLanded = Safe(() => booster.LandedOrSplashed, false);
                 StagePick pick = UpperStagePick.Choose(candidates, hint, searchRadiusM, boosterLanded);
+                if (pick.Status != StagePickStatus.Found && pick.Unmeasured > 0)
+                    return Failed(pick.Unmeasured + " vessel(s) could not be measured: the clearance cannot be judged");
+                if (pick.Status != StagePickStatus.Found && pick.NearestDebrisIndex >= 0)
+                {
+                    // Nothing but debris near: a fairing half or an upper stage the game counts as debris is still a hazard.
+                    ClearanceRead debris = ReadFor(booster, vessels[pick.NearestDebrisIndex], burnDirection);
+                    debris.Source = "nearest debris";
+                    debris.DebrisNearby = pick.DebrisNearby;
+                    debris.NearestDebrisM = pick.NearestDebrisM;
+                    return debris;
+                }
                 if (pick.Status != StagePickStatus.Found)
                     return new ClearanceRead
                     {

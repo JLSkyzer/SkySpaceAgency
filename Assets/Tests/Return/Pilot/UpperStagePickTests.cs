@@ -53,6 +53,17 @@ public class UpperStagePickTests
         Assert.AreEqual(StagePickStatus.NothingNearby, p.Status);
         Assert.AreEqual(1, p.DebrisNearby);
         Assert.AreEqual(30, p.NearestDebrisM, 1e-9);
+        Assert.AreEqual(0, p.NearestDebrisIndex); // the pilot checks the nearest debris when nothing else qualifies
+    }
+
+    [Test]
+    public void UnmeasuredVessel_IsCounted_SoTheClearanceCannotBeJudged()
+    {
+        var p = UpperStagePick.Choose(new List<StageCandidate> { C("x", double.NaN) }, null, 5000);
+        Assert.AreEqual(StagePickStatus.NothingNearby, p.Status);
+        Assert.AreEqual(1, p.Unmeasured);
+        var landed = UpperStagePick.Choose(new List<StageCandidate> { C("y", double.NaN, landed: true) }, null, 5000);
+        Assert.AreEqual(0, landed.Unmeasured);
     }
 
     [Test]

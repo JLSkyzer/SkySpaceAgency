@@ -1,15 +1,20 @@
+using System;
 using System.Collections.Generic;
+using SkySpaceAgency.Return.Pilot.Game;
 using UnityEngine.UIElements;
 
 namespace SkySpaceAgency.AppUI
 {
     /// <summary>
-    /// RETURN (docs/design/ui/return.png): booster recovery. There is no Return pilot yet (roadmap
-    /// docs/superpowers/roadmap-booster-return-video-scripting.md, after the transfers, the K2-D2 pull
-    /// requests and the new interface), so this page is the mockup's layout with a "Planned" badge and a
-    /// message that says so. Only the "Return point" box is live (return points, R1: ReturnPlacesBlock): the
-    /// places and each rocket's choice are saved in their own file (&lt;mod&gt;/places/places.json), not as
-    /// settings, and nothing flies. Every other control is disabled.
+    /// RETURN (docs/design/ui/return.png): booster recovery (roadmap
+    /// docs/superpowers/roadmap-booster-return-video-scripting.md). Built so far (R2.3): the return point box
+    /// (R1: ReturnPlacesBlock; the places and each rocket's choice are saved in their own file
+    /// &lt;mod&gt;/places/places.json, not as settings) and a live Start / Abort that fly a booster that is
+    /// already in the air through separation, clearance, flip, the boostback burn when the case needs one, and
+    /// the coast, then STOP (the entry burn, the descent and the landing burn are R2.4, nothing lands yet).
+    /// The tab shows the pilot's status line, the phase, the three clearance checks and the refusal reasons.
+    /// Start and Abort are disabled without a pilot (the editor); every other control stays disabled, and the
+    /// "Planned" badge stays until a booster lands.
     /// </summary>
     public class ReturnTab : AppTab
     {
@@ -18,8 +23,8 @@ namespace SkySpaceAgency.AppUI
         public override string Label => "Return";
         public override string Badge => "Planned";
 
-        public const string PlannedMessage = "Planned: the return point is saved, nothing flies yet";
-        public const string ActionNote = "Planned: booster recovery, after the transfers and rendezvous work";
+        public const string PlannedMessage = "Planned: Start flies the return to the end of the coast, nothing lands yet";
+        public const string ActionNote = "Planned: Start flies separation, flip, boostback and coast, then stops (landing is not built yet)";
 
         public static readonly string[] Phases = { "Separation", "Clearance", "Flip", "Boostback", "Entry burn", "Landing burn", "Landed" };
 
@@ -28,7 +33,18 @@ namespace SkySpaceAgency.AppUI
         readonly List<VisualElement> _disabled = new();
         readonly List<VisualElement> _checkDots = new();
 
+        readonly string[] _lastDotState = new string[3];
+        int _lastStep = -1;
+        string _lastNote;
+
         public AppPill PlannedPill { get; private set; }
+        public AppButton AbortButton { get; private set; }
+        /// <summary>The refusal reasons of the last Start, one per line (hidden when empty).</summary>
+        public AppNote RefusalNote { get; private set; }
+        /// <summary>What the budget counts, and what it does not yet (hidden when no pilot or no budget).</summary>
+        public AppNote BudgetNote { get; private set; }
+        /// <summary>The clearance sentence (what failed, or "every check passes").</summary>
+        public AppNote ClearanceNote { get; private set; }
         public AppButton ReturnButton { get; private set; }
         public AppTile KeepTile { get; private set; }
         public AppTile SeparateTile { get; private set; }
@@ -70,6 +86,10 @@ namespace SkySpaceAgency.AppUI
             Places = new ReturnPlacesBlock(Context);
             booster.Add(Places);
 
+            RefusalNote = new AppNote();
+            RefusalNote.Set("");
+            booster.Add(RefusalNote);
+
             booster.Add(Disable(new AppSwitch("Start Return on taking control", false)));
             booster.Add(Disable(new AppSwitch("Record the booster", false)));
             booster.Add(Disable(new AppSwitch("Ditch at sea if short", false)));
@@ -103,6 +123,12 @@ namespace SkySpaceAgency.AppUI
                 budget.Add(row);
                 _checkDots.Add(dot);
             }
+            ClearanceNote = new AppNote();
+            ClearanceNote.Set("");
+            budget.Add(ClearanceNote);
+            BudgetNote = new AppNote();
+            BudgetNote.Set("");
+            budget.Add(BudgetNote);
             budget.Add(Ui.Box("ssa-grow"));
             budget.Add(new AppPill(StatusKind.Info, "Engines light only when all checks pass"));
             page.Side.Add(budget);
@@ -110,11 +136,103 @@ namespace SkySpaceAgency.AppUI
             page.SetTimeline(Phases, 0);
             page.Timeline.AddToClassList("ssa-return__timeline");
             page.Actions.SetNote(ActionNote);
-            Disable(page.Actions.AddButton("Abort", AppButton.Kind.Abort));
-            ReturnButton = Disable(page.Actions.AddButton("Return", AppButton.Kind.Main));
+            // Live (R2.3): enabled by Tick from the pilot's state; without a pilot (the editor) they stay disabled.
+            AbortButton = page.Actions.AddButton("Abort", AppButton.Kind.Abort, OnAbort);
+            AbortButton.SetEnabled(false);
+            ReturnButton = page.Actions.AddButton("Return", AppButton.Kind.Main, OnStart);
+            ReturnButton.SetEnabled(false);
         }
 
-        public override void Tick() => Places?.Tick();
+        ReturnPilot Pilot => Context.Pilot<ReturnPilot>();
+
+        public override bool IsRunning => Pilot?.isRunning ?? false;
+
+        void OnStart()
+        {
+            var pilot = Pilot;
+            if (pilot == null) return;
+            try { pilot.TryStart(); }
+            catch (Exception e) { Log($"start: {e.GetType().Name}: {e.Message}"); }
+            Refresh(pilot);
+        }
+
+        void OnAbort()
+        {
+            var pilot = Pilot;
+            if (pilot == null) return;
+            try { pilot.Abort("the Abort button"); }
+            catch (Exception e) { Log($"abort: {e.GetType().Name}: {e.Message}"); }
+            Refresh(pilot);
+        }
+
+        static void Log(string text) => ModIdentity.Logger("Return").LogInfo("[Return] new tab: " + text);
+
+        public override void Tick()
+        {
+            Places?.Tick();
+            try { Refresh(Pilot); }
+            catch (Exception e) { Log($"tick: {e.GetType().Name}: {e.Message}"); }
+        }
+
+        // Buttons, status line, phase, clearance dots and notes from the pilot (nothing to show without one).
+        void Refresh(ReturnPilot pilot)
+        {
+            if (pilot == null)
+            {
+                ReturnButton.SetEnabled(false);
+                AbortButton.SetEnabled(false);
+                return;
+            }
+            bool running = pilot.isRunning;
+            ReturnButton.SetEnabled(!running);
+            AbortButton.SetEnabled(running);
+
+            string note = pilot.StatusText;
+            bool hasStory = running || pilot.HandedOff || pilot.StartRefusal != null || pilot.Phase != SkySpaceAgency.Return.Pilot.ReturnPhase.Idle;
+            string shown = hasStory && !string.IsNullOrEmpty(note) ? note : ActionNote;
+            if (shown != _lastNote)
+            {
+                Page.Actions.SetNote(shown);
+                _lastNote = shown;
+            }
+
+            int step = hasStory ? pilot.UiStep : 0;
+            if (step != _lastStep)
+            {
+                Page.SetTimeline(Phases, Math.Max(0, step));
+                _lastStep = step;
+            }
+
+            // The refusal reasons of the last Start, one per line.
+            RefusalNote.Set(!running && pilot.StartRefusal != null ? string.Join("\n", pilot.Refusals) : "");
+
+            var view = running ? pilot.Clearance : ReturnClearanceView.Unknown();
+            SetDot(0, view.Distance);
+            SetDot(1, view.Plume);
+            SetDot(2, view.Path);
+            ClearanceNote.Set(running ? view.Text : "");
+
+            var budget = pilot.Budget;
+            if (budget != null && (running || pilot.HandedOff))
+            {
+                KeepTile.SetValue(double.IsNaN(budget.NeededDv) ? "—" : budget.NeededDv.ToString("0"));
+                BoostbackTile.SetValue(double.IsNaN(pilot.BoostbackDv) ? "—" : pilot.BoostbackDv.ToString("0"));
+                BudgetNote.Set("Keep counts a 600 m/s landing placeholder and no entry burn: both are built in R2.4.");
+            }
+        }
+
+        void SetDot(int index, CheckState state)
+        {
+            if (index < 0 || index >= _checkDots.Count) return;
+            string want = state.ToString();
+            if (_lastDotState[index] == want) return;
+            _lastDotState[index] = want;
+            var dot = _checkDots[index];
+            dot.RemoveFromClassList("ssa-dot--neutral");
+            dot.RemoveFromClassList("ssa-dot--alert");
+            if (state == CheckState.Unknown) dot.AddToClassList("ssa-dot--neutral");
+            else if (state == CheckState.Fail) dot.AddToClassList("ssa-dot--alert");
+        }
 
         public override void OnWindowClosed() => Places?.OnWindowClosed();
 

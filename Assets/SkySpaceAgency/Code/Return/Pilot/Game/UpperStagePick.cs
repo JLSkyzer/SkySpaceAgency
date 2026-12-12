@@ -47,6 +47,10 @@ namespace SkySpaceAgency.Return.Pilot.Game
         /// <summary>Debris pieces within the search radius, and the distance to the nearest one (NaN when none).</summary>
         public int DebrisNearby;
         public double NearestDebrisM = double.NaN;
+        /// <summary>Index of the nearest debris piece within the radius; -1 when none (the pilot checks it when nothing else qualifies).</summary>
+        public int NearestDebrisIndex = -1;
+        /// <summary>Candidates that are not debris nor landed and whose distance could not be measured: the clearance cannot be judged while any exists.</summary>
+        public int Unmeasured;
         /// <summary>Why nothing was chosen (or a note when the hint was not usable); null otherwise.</summary>
         public string Reason;
     }
@@ -130,11 +134,12 @@ namespace SkySpaceAgency.Return.Pilot.Game
             for (int i = 0; i < candidates.Count; i++)
             {
                 var c = candidates[i];
+                if (i != chosen && c != null && (double.IsNaN(c.DistanceM) || double.IsInfinity(c.DistanceM)) && !c.Landed) pick.Unmeasured++;
                 if (i == chosen || c == null || double.IsNaN(c.DistanceM) || double.IsInfinity(c.DistanceM) || c.DistanceM > radius) continue;
                 if (c.IsDebris)
                 {
                     pick.DebrisNearby++;
-                    if (double.IsNaN(pick.NearestDebrisM) || c.DistanceM < pick.NearestDebrisM) pick.NearestDebrisM = c.DistanceM;
+                    if (double.IsNaN(pick.NearestDebrisM) || c.DistanceM < pick.NearestDebrisM) { pick.NearestDebrisM = c.DistanceM; pick.NearestDebrisIndex = i; }
                 }
                 else
                     pick.OthersNearby++;

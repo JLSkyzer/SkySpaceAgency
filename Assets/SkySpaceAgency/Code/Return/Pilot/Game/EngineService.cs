@@ -262,6 +262,8 @@ namespace SkySpaceAgency.Return.Pilot.Game
                     return new EngineActionResult(id, true, "already starting");
                 if (mode != null && !mode.allowRestart && data.EngineShutdown)
                     return new EngineActionResult(id, false, "cut for good (allowRestart is false)");
+                if (mode != null && !mode.allowShutdown)
+                    return new EngineActionResult(id, false, "not lit: it cannot be shut down (allowShutdown is false, a solid motor?) so the safety gate could not cut it");
                 Module_Engine behaviour = BehaviourEngine(behaviours, id);
                 if (behaviour == null)
                     return new EngineActionResult(id, false, "no loaded part behaviour: the game only lights an engine through Module_Engine.ActivateEngine");

@@ -189,6 +189,7 @@ namespace SkySpaceAgency
             pilots_manager.AddPilot(new SkySpaceAgency.Transfer.TransferPilot());
             // Rendezvous and docking (4.3): its tab (RendezvousUI) replaces the old Dock tab.
             pilots_manager.AddPilot(new SkySpaceAgency.Rendezvous.RendezvousPilot());
+            pilots_manager.AddPilot(new SkySpaceAgency.Return.Pilot.Game.ReturnPilot());
 
             // pilots_manager.AddPilot(new DronePilot());
             // pilots_manager.AddPilot(new AttitudePilot());

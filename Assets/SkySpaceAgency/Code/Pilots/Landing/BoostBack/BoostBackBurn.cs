@@ -89,9 +89,43 @@ namespace SkySpaceAgency.Landing
         double first_burn_mps;
         double best_left_mps, best_left_UT;
 
-        public BoostBackBurn()
+        readonly BoostBackContext context;
+        bool gate_was_shut;
+        bool turn_clock_started;
+
+        // Where it lands, how it flips, how hard it pushes and the gates come from the context. The
+        // Land pilot's burn (no argument) reads LandingPilot.Instance, exactly as before R2.3.
+        public BoostBackBurn() : this(BoostBackContext.ForLanding())
         {
+        }
+
+        public BoostBackBurn(BoostBackContext context)
+        {
+            this.context = context ?? throw new ArgumentNullException(nameof(context));
             current_vessel = SkySpaceAgencyPlugin.Instance.current_vessel;
+        }
+
+        // What the Return pilot reads (all in ImpactModel's axes, like the burn itself).
+        // The burn that is left, as solved a moment ago; zero until the first solution.
+        public Vector3d BurnVector => burn;
+        public bool HasBurn => burn.magnitude > 0;
+        public double LeftMps => burn.magnitude;
+        // The burn is under way: the vessel is lined up and the throttle may be above 0.
+        public bool InBurnStep => step == Step.Burn;
+        // The vessel has been told to hold the burn direction at least once (attitude_error is real).
+        public bool HasHeld { get; private set; }
+        public double AttitudeErrorDeg => hold.attitude_error_deg;
+        // The airless coast's distance from the target at the end of the burn (NaN until it ends).
+        public double FinalMissMetres { get; private set; } = double.NaN;
+        // The size of the first solution, in m/s (NaN until solved).
+        public double PlannedMps => first_burn_mps;
+
+        // The throttle that is applied: the wanted one when the gate lets the engines run, else 0.
+        // The one place the "never fire unless allowed" rule touches a number; tested.
+        public static double Gated(double wanted_throttle, bool may_fire)
+        {
+            if (!may_fire || double.IsNaN(wanted_throttle)) return 0;
+            return wanted_throttle < 0 ? 0 : wanted_throttle > 1 ? 1 : wanted_throttle;
         }
 
         public override void Start()
@@ -102,6 +136,10 @@ namespace SkySpaceAgency.Landing
             last_solve_UT = double.NaN;
             have_back = have_pitch = false;
             burn = Vector3d.zero;
+            gate_was_shut = false;
+            turn_clock_started = false;
+            HasHeld = false;
+            FinalMissMetres = double.NaN;
             first_burn_mps = double.NaN;
             best_left_mps = double.PositiveInfinity;
             best_left_UT = GeneralTools.Current_UT;
@@ -113,7 +151,7 @@ namespace SkySpaceAgency.Landing
             current_vessel?.SetThrottle(0);
         }
 
-        static double Accel(BurndV burn_dV) => burn_dV.active_dv > 0 ? burn_dV.active_dv : burn_dV.full_dv;
+        double Accel() => context.MaxAccel();
 
         public override void Update()
         {
@@ -128,8 +166,8 @@ namespace SkySpaceAgency.Landing
 
             if (step == Step.WaitForEngines)
             {
-                bool engines_known = (vessel.VesselDeltaV?.TotalDeltaVVac ?? 0) > 0 && Accel(LandingPilot.Instance.burn_dV) > 0;
-                status_line = "Boost-back: waiting for the engines' figures";
+                bool engines_known = (vessel.VesselDeltaV?.TotalDeltaVVac ?? 0) > 0 && Accel() > 0;
+                status_line = StatusTag + " waiting for the engines' figures";
                 if (!engines_known && now - wait_start_UT < wait_for_engines_s)
                     return;
                 step = Step.Turn;
@@ -156,31 +194,68 @@ namespace SkySpaceAgency.Landing
                 return;
             }
 
+            // The burn is known (the Return pilot needs its direction for the clearance) but the vessel
+            // does not turn yet: no hold, no throttle. Never true for the Land pilot (no gate).
+            if (!context.TurnAllowed())
+            {
+                current_vessel.SetThrottle(0);
+                status_line = $"{StatusTag} waiting to turn for a {left:n0} m/s burn";
+                return;
+            }
+            if (!turn_clock_started)
+            {
+                turn_clock_started = true;
+                turn_start_UT = now;
+            }
+
             hold.HoldDirection(burn);
-            double max_accel = Accel(LandingPilot.Instance.burn_dV);
+            HasHeld = true;
+            double max_accel = Accel();
             double error = hold.attitude_error_deg;
-            bool powered = LandingPilot.Instance.settings.boost_back_flip.V == FlipStyle.Powered;
+            bool powered = context.PoweredFlip();
             if (step == Step.Turn)
             {
                 if (LinedUp(error))
                 {
                     step = Step.Burn;
-                    logger.LogInfo(string.Format(Inv, "[Boost-back] lined up after {0:0} s ({1} flip), {2:0} m/s to burn at {3:0} m",
-                        now - turn_start_UT, powered ? "powered" : "unpowered", left, vessel.AltitudeFromSeaLevel));
+                    logger.LogInfo(string.Format(Inv, "{4} lined up after {0:0} s ({1} flip), {2:0} m/s to burn at {3:0} m",
+                        now - turn_start_UT, powered ? "powered" : "unpowered", left, vessel.AltitudeFromSeaLevel, LogTag));
                 }
                 else if (!powered)
                 {
                     current_vessel.SetThrottle(0);
-                    status_line = $"Boost-back: turning for a {left:n0} m/s burn ({error:n0}° to go)";
+                    status_line = $"{StatusTag} turning for a {left:n0} m/s burn ({error:n0}° to go)";
                     return;
                 }
             }
 
-            current_vessel.SetThrottle((float)Throttle(powered, error, left, max_accel));
-            status_line = step == Step.Turn
-                ? $"Boost-back: powered flip, {error:n0}° to go, {left:n0} m/s to burn"
-                : $"Boost-back: {left:n0} m/s to go";
+            // The gate (the Return pilot's clearance) is asked every frame, so a burn that is under way is cut the
+            // frame the gate shuts. The Land pilot has none: Gated(x, true) is x.
+            double wanted = Throttle(powered, error, left, max_accel);
+            bool may_fire = context.FireAllowed();
+            double applied = Gated(wanted, may_fire);
+            if (!may_fire && wanted > 0)
+            {
+                if (!gate_was_shut)
+                    logger.LogWarning(string.Format(Inv, "{0} gate shut: the throttle is held at 0 (the burn wanted {1:0.00}), {2:0} m/s left",
+                        LogTag, wanted, left));
+                gate_was_shut = true;
+            }
+            else if (may_fire && gate_was_shut)
+            {
+                gate_was_shut = false;
+                logger.LogInfo($"{LogTag} gate open again: the burn goes on");
+            }
+            current_vessel.SetThrottle((float)applied);
+            status_line = !may_fire && wanted > 0
+                ? $"{StatusTag} held: the gate is shut, {left:n0} m/s to go"
+                : step == Step.Turn
+                    ? $"{StatusTag} powered flip, {error:n0}° to go, {left:n0} m/s to burn"
+                    : $"{StatusTag} {left:n0} m/s to go";
         }
+
+        string LogTag => context.LogTag;
+        string StatusTag => context.StatusTag;
 
         // Unpowered flip: the burn starts once the vessel points within ignite_within_deg of it.
         public static bool LinedUp(double attitude_error_deg) => attitude_error_deg < ignite_within_deg;
@@ -201,21 +276,27 @@ namespace SkySpaceAgency.Landing
 
         // Null when the vessel has the Δv for the burn and the landing after it; otherwise the
         // refusal, with the numbers. available <= 0: not known (the game has no figure), not refused.
-        public static string BudgetProblem(double burn_mps, double available_mps)
+        public static string BudgetProblem(double burn_mps, double available_mps) =>
+            BudgetProblem(burn_mps, available_mps, landing_reserve_mps);
+
+        // The same with the reserve the caller wants kept (the Return pilot judges its budget elsewhere and keeps none here).
+        public static string BudgetProblem(double burn_mps, double available_mps, double reserve_mps)
         {
-            if (available_mps <= 0 || burn_mps + landing_reserve_mps <= available_mps)
+            if (available_mps <= 0 || burn_mps + reserve_mps <= available_mps)
                 return null;
+            if (reserve_mps <= 0)
+                return string.Format(Inv, "The boost-back needs {0:0} m/s, but only {1:0} m/s is left.", burn_mps, available_mps);
             return string.Format(Inv, "The boost-back needs {0:0} m/s and landing about {1:0} m/s more, but only {2:0} m/s is left.",
-                burn_mps, landing_reserve_mps, available_mps);
+                burn_mps, reserve_mps, available_mps);
         }
 
         // Re-solves the burn from the current state. False (and finished set) when there's nothing
         // to fly.
         bool SolveFromHere(VesselComponent vessel, double now)
         {
-            var settings = LandingPilot.Instance.settings;
+            double target_latitude = context.TargetLatitude(), target_longitude = context.TargetLongitude();
             var model = new ImpactModel(vessel.mainBody, now);
-            var site = new LandingTargeting.TargetSite(model, settings.target_latitude.V, settings.target_longitude.V, 0);
+            var site = new LandingTargeting.TargetSite(model, target_latitude, target_longitude, 0);
             model.StateAt(vessel.Orbit, now, out Vector3d r, out Vector3d v);
 
             if (!have_back)
@@ -258,9 +339,9 @@ namespace SkySpaceAgency.Landing
             {
                 first_burn_mps = dv.magnitude;
                 double available = vessel.VesselDeltaV?.TotalDeltaVVac ?? 0;
-                logger.LogInfo(string.Format(Inv, "[Boost-back] needs {0:0} m/s pointing {1:0}° above the horizon | {2:0} m/s available, {3:0} m/s kept for landing",
-                    first_burn_mps, best_pitch, available, landing_reserve_mps));
-                string problem = BudgetProblem(first_burn_mps, available);
+                logger.LogInfo(string.Format(Inv, "{4} needs {0:0} m/s pointing {1:0}° above the horizon | {2:0} m/s available, {3:0} m/s kept for landing",
+                    first_burn_mps, best_pitch, available, context.ReserveMps, LogTag));
+                string problem = BudgetProblem(first_burn_mps, available, context.ReserveMps);
                 if (problem != null)
                 {
                     Abort(problem);
@@ -284,7 +365,7 @@ namespace SkySpaceAgency.Landing
 
         void Abort(string reason)
         {
-            logger.LogInfo($"[Boost-back] {reason}");
+            logger.LogInfo($"{LogTag} {reason}");
             Release();
             Fail(reason);
         }
@@ -293,19 +374,20 @@ namespace SkySpaceAgency.Landing
         {
             current_vessel.SetThrottle(0);
             hold.Release();
-            var settings = LandingPilot.Instance.settings;
+            double target_latitude = context.TargetLatitude(), target_longitude = context.TargetLongitude();
             var model = new ImpactModel(vessel.mainBody, now);
-            var site = new LandingTargeting.TargetSite(model, settings.target_latitude.V, settings.target_longitude.V, 0);
+            var site = new LandingTargeting.TargetSite(model, target_latitude, target_longitude, 0);
             model.StateAt(vessel.Orbit, now, out Vector3d r, out Vector3d v);
-            string airless = LandingTargeting.Miss(model, site, r, v, now, 0, 0, out double a, out double b, out _, out _)
-                ? Math.Sqrt(a * a + b * b).ToString("0", Inv) + " m" : "-";
+            bool airless_known = LandingTargeting.Miss(model, site, r, v, now, 0, 0, out double a, out double b, out _, out _);
+            FinalMissMetres = airless_known ? Math.Sqrt(a * a + b * b) : double.NaN;
+            string airless = airless_known ? FinalMissMetres.ToString("0", Inv) + " m" : "-";
             var redux = ReduxImpactPrediction.GetFlown(vessel);
             string redux_miss = redux.usable
-                ? LandingPilot.HaversineDistanceMeters(redux.latitude, redux.longitude, settings.target_latitude.V, settings.target_longitude.V,
+                ? LandingPilot.HaversineDistanceMeters(redux.latitude, redux.longitude, target_latitude, target_longitude,
                     vessel.mainBody.radius).ToString("0", Inv) + " m"
                 : redux.state.ToString();
-            logger.LogInfo(string.Format(Inv, "[Boost-back] done after {0:0} s ({1:0} m/s planned at the start) at {2:0} m | airless coast lands {3} from the target, Redux {4}",
-                now - turn_start_UT, first_burn_mps, vessel.AltitudeFromSeaLevel, airless, redux_miss));
+            logger.LogInfo(string.Format(Inv, "{5} done after {0:0} s ({1:0} m/s planned at the start) at {2:0} m | airless coast lands {3} from the target, Redux {4}",
+                now - turn_start_UT, first_burn_mps, vessel.AltitudeFromSeaLevel, airless, redux_miss, LogTag));
             status_line = "Boost-back done";
             finished = true;
         }
