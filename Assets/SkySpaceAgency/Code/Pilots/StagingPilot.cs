@@ -210,10 +210,14 @@ namespace SkySpaceAgency.Controller
             // A landing with a chosen stage drops its stages itself (LandingStageDrop): a second
             // staging here could drop the landing stage.
             bool suspended = Landing.LandingPilot.Instance != null && Landing.LandingPilot.Instance.SuspendsAutoStaging;
+            // R3.3: the Lift's cut-and-separate sequence fires its own stages (guarded); a second staging here could drop the wrong one.
+            bool lift_cut = Lift.LiftPilot.Instance != null && Lift.LiftPilot.Instance.SuspendsAutoStaging;
+            suspended = suspended || lift_cut;
             if (suspended != suspended_logged)
             {
                 suspended_logged = suspended;
-                logger.LogInfo(suspended ? "[Staging] auto-staging suspended: a landing with a chosen stage is running"
+                logger.LogInfo(suspended ? (lift_cut ? "[Staging] auto-staging suspended: the Lift is separating the booster"
+                                                      : "[Staging] auto-staging suspended: a landing with a chosen stage is running")
                                          : "[Staging] auto-staging resumed");
             }
             if (suspended)

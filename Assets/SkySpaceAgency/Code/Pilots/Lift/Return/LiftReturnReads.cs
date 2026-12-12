@@ -33,7 +33,7 @@ namespace SkySpaceAgency.Lift
     //                         Data_RCS, Data_Gimbal.
     //   the ascent          : AscentPredictor.ReadBody / ReadStages and a pad Start.
     //   Redux's recovery    : StageRecoveryAccess (points on, save delay) and the AllowQuickLoad difficulty option.
-    internal static class LiftReturnReads
+    internal static partial class LiftReturnReads
     {
         // ---------------------------------------------------------------- the place
 
@@ -272,7 +272,7 @@ namespace SkySpaceAgency.Lift
             return partsWithEngine.Count;
         }
 
-        static void AddPropellants(Data_Engine engine, HashSet<ResourceDefinitionID> ids, ResourceDefinitionDatabase db)
+        internal static void AddPropellants(Data_Engine engine, HashSet<ResourceDefinitionID> ids, ResourceDefinitionDatabase db)
         {
             if (engine.PropellantStates == null) return;
             foreach (PropellantState state in engine.PropellantStates)

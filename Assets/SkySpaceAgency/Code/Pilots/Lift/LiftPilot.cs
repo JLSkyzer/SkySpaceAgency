@@ -97,6 +97,10 @@ namespace SkySpaceAgency.Lift
 
         public override void onReset()
         {
+            // R3.3: our own booster separation may make the kept piece another vessel; the run goes on when the active vessel holds every
+            // part that stays. Only for a VesselChangedMessage reset, and only after the activation: any other reset stops the run as before.
+            if (return_cut != null && Landing.LandingPilot.reset_by_vessel_change && return_cut.SurvivesVesselChange(current_vessel))
+                return;
             stop_cause = SkySpaceAgencyPlugin.CurrentResetCause;
             try
             {
@@ -139,6 +143,7 @@ namespace SkySpaceAgency.Lift
 
                         current_subpilot = null;
                         run_ascent = null;
+                        AbortReturnCut("Lift stopped");
 
                         // Transfer and rendezvous goals: no plan search left running, and no warp
                         // left on by the pad wait, the trim or the hand-over.
@@ -229,6 +234,7 @@ namespace SkySpaceAgency.Lift
                 logger.LogInfo($"[Lift] start: goal {goal}, ascent profile {run_profile}");
             settings.SetApOverride(-1);
             StartReturnPlan();
+            ArmReturnCut();
             if (settings.goal.V == LiftGoal.PrepareTransfer || settings.goal.V == LiftGoal.Rendezvous)
                 status = LiftStatus.WaitLaunch;
             else
@@ -241,6 +247,46 @@ namespace SkySpaceAgency.Lift
         // Set by the plan when the start must be refused (a Block warning, or a booster that cannot come back); ends the run on its first update,
         // the way WaitLaunch ends one (EndLiftPilot from inside the run, so the running flag and its event stay right).
         string pending_return_refusal;
+
+        // R3.3: the cut-and-separate sequence. Null (and so one null check per tick, no other work) unless the option was on, the plan says the
+        // booster plans to return and every guard passed at the start; see LiftReturnSeparationGate and LiftReturnCut.
+        LiftReturnCut return_cut;
+
+        /// <summary>The auto-staging stands down while the booster separation runs (StagingPilot reads this; false whenever no sequence runs).</summary>
+        internal bool SuspendsAutoStaging => return_cut != null && return_cut.StandsDownAutoStaging;
+
+        void ArmReturnCut()
+        {
+            return_cut = null;
+            if (return_plan == null) return;
+            try
+            {
+                return_cut = LiftReturnCut.TryCreate(settings.plan_return.V, return_plan, LiftReturnReads.ReadPlace(out _), current_vessel?.GetActiveSimVessel(), ReturnLog);
+            }
+            catch (System.Exception e)
+            {
+                // Nothing the plan does may stop a launch that would have started before.
+                return_cut = null;
+                logger.LogWarning($"[Lift] return: not armed, Lift goes on without the early separation ({e.GetType().Name}: {e.Message})");
+            }
+        }
+
+        void ReturnLog(string line)
+        {
+            if (line.StartsWith("return: FAILED") || line.StartsWith("return: REFUSED") || line.StartsWith("return: not armed"))
+                logger.LogWarning("[Lift] " + line);
+            else
+                logger.LogInfo("[Lift] " + line);
+        }
+
+        void AbortReturnCut(string reason)
+        {
+            LiftReturnCut cut = return_cut;
+            return_cut = null;
+            if (cut == null) return;
+            try { cut.Abort(reason); }
+            catch (System.Exception e) { logger.LogWarning($"[Lift] return: abort failed ({e.GetType().Name}: {e.Message})"); }
+        }
 
         void StartReturnPlan()
         {
@@ -463,11 +509,23 @@ namespace SkySpaceAgency.Lift
             if (transfer != null && CheckLiftoff())
                 return;
 
+            // R3.3: one null check when there is no sequence. The machine runs before the subpilot so a cut decided now holds the throttle this tick.
+            LiftReturnCut cut = return_cut;
+            if (cut != null)
+            {
+                cut.Tick(current_vessel, status == LiftStatus.Ascent);
+                if (cut.Finished) return_cut = null;
+            }
+
             var subpilot = current_subpilot;
             if (subpilot != null)
             {
                 LiftStatus before = status;
                 subpilot.Update();
+
+                // R3.3: the ascent controllers set the throttle every update; while the sequence holds it, 0 wins. Nothing else touches it.
+                if (cut != null && cut.HoldsThrottle && isRunning && status == LiftStatus.Ascent)
+                    current_vessel.SetThrottle(0);
 
                 // A subpilot's Update() can end the whole run right here - Coasting's Ap-under-
                 // atmosphere-limit check and FinalCircularize's burn-complete case (see Final.cs)
