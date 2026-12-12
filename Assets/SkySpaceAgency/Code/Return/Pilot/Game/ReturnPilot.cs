@@ -30,9 +30,11 @@ namespace SkySpaceAgency.Return.Pilot.Game
     }
 
     /// <summary>
-    /// R2.3: the Return pilot. Flies a booster that is in the air through Separation, Clearance, Flip, the boostback
-    /// (or forward) burn when the case needs one, and the Coast, and STOPS at the end of the coast: the entry burn, the
-    /// descent and the landing burn are R2.4. It ends with a clean hand-off (throttle 0, SAS on retrograde) and says so.
+    /// R2.3/R2.4: the Return pilot. Flies a booster that is in the air through Separation, Clearance, Flip, the boostback
+    /// (or forward) burn when the case needs one, and the Coast. At the end of the coast it hands the vessel to the Land pilot
+    /// (entry guidance steered onto the place, landing burn, touch down: ReturnPilot.Relay.cs) and from then on only FOLLOWS it,
+    /// so the tab keeps showing the run; its Abort stops Land. When Land cannot be started it ends with the R2.3 hand-off
+    /// (throttle 0, SAS on retrograde, the player flies it) and says why.
     ///
     /// The phase is ReturnPhases' alone (pure, tested): this class reads the game, feeds the machine, and acts for the phase.
     /// The burn itself is BoostBackBurn, driven through a BoostBackContext that supplies the chosen place, an unpowered flip
@@ -75,22 +77,23 @@ namespace SkySpaceAgency.Return.Pilot.Game
         public string StartRefusal { get; private set; }
         /// <summary>Every reason of the last refusal, one sentence each (the start rules, then the budget).</summary>
         public IReadOnlyList<string> Refusals => refusals;
-        /// <summary>The run ended at the end of the coast, as built for R2.3.</summary>
+        /// <summary>The run ended at the end of the coast WITHOUT a hand-over to Land: the vessel is the player's (see <see cref="HandOffReason"/>).</summary>
         public bool HandedOff { get; private set; }
         public string Place => place?.Name;
         public double BoostbackDv { get; private set; } = double.NaN;
-        /// <summary>The Δv of the landing burn the budget used (a placeholder until R2.4: Land's 600 m/s reserve).</summary>
+        /// <summary>The Δv of the landing burn the budget used (still a placeholder in R2.4: Land's 600 m/s boost-back reserve).</summary>
         public double LandingDvPlaceholder { get; private set; } = double.NaN;
         public int UiStep => ReturnPhases.UiStep(state);
 
-        public const string HandOffText = "Return coast complete: entry and landing are not built yet (R2.4). Throttle 0, SAS on retrograde.";
+        public const string HandOffText = "Return coast complete: Land was not started. Throttle 0, SAS on retrograde.";
 
         /// <summary>The status line of the tab: the phase line, or the hand-off, or the last refusal.</summary>
         public string StatusText
         {
             get
             {
-                if (HandedOff) return HandOffText;
+                if (following) return follow_text;
+                if (HandedOff) return string.IsNullOrEmpty(HandOffReason) ? HandOffText : HandOffText + " (" + HandOffReason + ")";
                 if (state.Phase == ReturnPhase.Idle && StartRefusal != null) return "Not started: " + StartRefusal;
                 string line = ReturnPhases.StatusLine(state);
                 if (state.IsRunning && boost != null && state.Phase == ReturnPhase.Boostback && !string.IsNullOrEmpty(boost.status_line))
@@ -159,7 +162,9 @@ namespace SkySpaceAgency.Return.Pilot.Game
 
         public override void onReset()
         {
-            if (starting || !running)
+            // `starting`: this Return is starting another run; `relaying`: the Return itself is starting Land (R2.4), and Land's
+            // start resets every pilot: that reset is the hand-over, not a failure of the run.
+            if (starting || relaying || !running)
                 return;
             // A separation or a staging during the run may send a vessel change: the booster that stays the active vessel
             // is the same run.
@@ -198,6 +203,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
         /// <summary>Throttle 0 and the SAS lock off: the safe state every stop leaves the vessel in.</summary>
         void SafeStop()
         {
+            StopFollowedLand();   // a Return that follows Land stops it first (Land zeroes the throttle and lets go of the attitude)
             try { boost?.Release(); } catch (Exception e) { logger.LogWarning("[Return] release of the burn failed: " + e.Message); }
             try { flip_hold.Release(); coast_hold.Release(); } catch (Exception e) { logger.LogWarning("[Return] release of the holds failed: " + e.Message); }
             // The booster by its id first: when the player switched to the upper stage, current_vessel is no longer the booster
@@ -234,6 +240,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
                 return false;
             }
             HandedOff = false;
+            ResetRelayState();
             state = new ReturnState();
             case_result = default;
             Budget = null;
@@ -310,7 +317,10 @@ namespace SkySpaceAgency.Return.Pilot.Game
                 return;
             try
             {
-                Fly();
+                if (following)
+                    Follow();
+                else
+                    Fly();
             }
             catch (Exception e)
             {
@@ -381,10 +391,12 @@ namespace SkySpaceAgency.Return.Pilot.Game
 
             if (before.Phase == ReturnPhase.Coast && (step.State.Phase == ReturnPhase.Descent || step.State.Phase == ReturnPhase.EntryBurn))
             {
-                // The end of what R2.3 builds: stay in Coast, hand the vessel back in a safe state.
-                LogEvents(step);
-                HandOff(vessel, now);
-                return;
+                // The end of the Return's own flight (R2.4): Land takes over, or the vessel goes back to the player in a safe state.
+                // On a hand-over RelayToLand adopts the step; on a refusal the run stays in Coast and ends.
+                if (RelayToLand(vessel, now, engine, step))
+                    return;
+                // Waiting for the engines to light: the coast goes on (retrograde hold, throttle 0).
+                step = new ReturnStepResult(before, null, false);
             }
 
             Adopt(step);
@@ -399,6 +411,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
             }
 
             // 4. Act for the phase.
+            UpdatePathWithin(vessel);
             Act(vessel, now, engine);
             if (boost != null && boost.finished && boost.failure_reason != null && state.Phase != ReturnPhase.Coast)
                 FailNow("boostback: " + boost.failure_reason);
@@ -480,15 +493,18 @@ namespace SkySpaceAgency.Return.Pilot.Game
             else if (to == ReturnPhase.Coast)
             {
                 // The burn is over (or never was): the coast holds retrograde with the engines at 0.
+                coast_altitude0 = Safe(() => vessel.AltitudeFromTerrain, double.NaN);
                 try { boost?.Release(); } catch (Exception e) { logger.LogWarning("[Return] release failed: " + e.Message); }
                 ZeroThrottle();
                 LogPrediction(vessel, now, "coast start");
             }
         }
 
-        // The end of the coast: nothing lights, SAS holds retrograde, the vessel is the player's (or the Land tab's) again.
-        void HandOff(VesselComponent vessel, double now)
+        // The end of the coast WITHOUT a hand-over to Land: nothing lights, SAS holds retrograde, the vessel is the player's (or the
+        // Land tab's) again. `why` is what stopped the hand-over (the first problem of the relay rule, or Land's refusal).
+        void HandOff(VesselComponent vessel, double now, string why)
         {
+            HandOffReason = why;
             try { boost?.Release(); } catch (Exception) { }
             try { flip_hold.Release(); coast_hold.Release(); } catch (Exception) { }
             ZeroThrottle();
@@ -497,7 +513,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
             HandedOff = true;
             LogPrediction(vessel, now, "hand-off");
             EndRun();
-            logger.LogInfo($"[Return] {HandOffText} altitude {vessel.AltitudeFromTerrain:0} m, speed {current_vessel?.VesselVehicle?.SurfaceSpeed:0} m/s");
+            logger.LogInfo($"[Return] {HandOffText} Reason: {why}. Altitude {vessel.AltitudeFromTerrain:0} m, speed {current_vessel?.VesselVehicle?.SurfaceSpeed:0} m/s");
         }
 
         // ---------------------------------------------------------------- the gates

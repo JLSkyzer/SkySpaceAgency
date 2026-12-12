@@ -7,14 +7,15 @@ namespace SkySpaceAgency.AppUI
 {
     /// <summary>
     /// RETURN (docs/design/ui/return.png): booster recovery (roadmap
-    /// docs/superpowers/roadmap-booster-return-video-scripting.md). Built so far (R2.3): the return point box
+    /// docs/superpowers/roadmap-booster-return-video-scripting.md). Built so far (R2.4): the return point box
     /// (R1: ReturnPlacesBlock; the places and each rocket's choice are saved in their own file
     /// &lt;mod&gt;/places/places.json, not as settings) and a live Start / Abort that fly a booster that is
     /// already in the air through separation, clearance, flip, the boostback burn when the case needs one, and
-    /// the coast, then STOP (the entry burn, the descent and the landing burn are R2.4, nothing lands yet).
-    /// The tab shows the pilot's status line, the phase, the three clearance checks and the refusal reasons.
+    /// the coast, then hand it to the Land pilot (entry guidance, landing burn, touch down onto the chosen place).
+    /// The Return keeps following Land: the tab shows the pilot's status line (Land's own while it flies), the phase
+    /// strip (entry burn, landing burn, landed), the three clearance checks and the refusal reasons, and Abort stops Land.
     /// Start and Abort are disabled without a pilot (the editor); every other control stays disabled, and the
-    /// "Planned" badge stays until a booster lands.
+    /// "Planned" badge stays until a booster has landed in game.
     /// </summary>
     public class ReturnTab : AppTab
     {
@@ -23,8 +24,8 @@ namespace SkySpaceAgency.AppUI
         public override string Label => "Return";
         public override string Badge => "Planned";
 
-        public const string PlannedMessage = "Planned: Start flies the return to the end of the coast, nothing lands yet";
-        public const string ActionNote = "Planned: Start flies separation, flip, boostback and coast, then stops (landing is not built yet)";
+        public const string PlannedMessage = "Planned: Start flies the return to the end of the coast, then Land takes it down (not tested in game yet)";
+        public const string ActionNote = "Planned: Start flies separation, flip, boostback and coast, then hands over to Land for the entry and the landing";
 
         public static readonly string[] Phases = { "Separation", "Clearance", "Flip", "Boostback", "Entry burn", "Landing burn", "Landed" };
 
@@ -188,7 +189,9 @@ namespace SkySpaceAgency.AppUI
             AbortButton.SetEnabled(running);
 
             string note = pilot.StatusText;
-            bool hasStory = running || pilot.HandedOff || pilot.StartRefusal != null || pilot.Phase != SkySpaceAgency.Return.Pilot.ReturnPhase.Idle;
+            // While Land flies the run (pilot.Following) the pilot stays running: Abort stays enabled and stops Land, the phase
+            // line and the strip follow Land's own phase.
+            bool hasStory = running || pilot.HandedOff || pilot.HandedToLand || pilot.StartRefusal != null || pilot.Phase != SkySpaceAgency.Return.Pilot.ReturnPhase.Idle;
             string shown = hasStory && !string.IsNullOrEmpty(note) ? note : ActionNote;
             if (shown != _lastNote)
             {
@@ -213,11 +216,11 @@ namespace SkySpaceAgency.AppUI
             ClearanceNote.Set(running ? view.Text : "");
 
             var budget = pilot.Budget;
-            if (budget != null && (running || pilot.HandedOff))
+            if (budget != null && (running || pilot.HandedOff || pilot.HandedToLand))
             {
                 KeepTile.SetValue(double.IsNaN(budget.NeededDv) ? "—" : budget.NeededDv.ToString("0"));
                 BoostbackTile.SetValue(double.IsNaN(pilot.BoostbackDv) ? "—" : pilot.BoostbackDv.ToString("0"));
-                BudgetNote.Set("Keep counts a 600 m/s landing placeholder and no entry burn: both are built in R2.4.");
+                BudgetNote.Set("Keep counts a 600 m/s landing reserve and no entry burn: Land flies the entry and the landing and sizes its own burns.");
             }
         }
 

@@ -306,6 +306,8 @@ namespace SkySpaceAgency.Landing
                     if (boost_back_run)
                         ReleaseAtmo();
                     boost_back_run = false;
+                    // The Return's target is gone with its run (the player's own target was never touched).
+                    return_relay_run = false;
 
                     setMode(Mode.Off);
                     // After a vessel change current_vessel may already be the new vessel: its SAS
@@ -349,7 +351,8 @@ namespace SkySpaceAgency.Landing
                     net_start_ut = double.NaN;
                     standing.Reset();
                     if (boost_back_run)
-                        setMode(Mode.BoostBack);
+                        // A Return hand-over starts at the entry guidance: the Return flew the boost-back itself.
+                        setMode(return_relay_run ? Mode.AtmoReentry : Mode.BoostBack);
                     else if (parachute_mode && !precision_run)
                         setMode(Mode.Parachute);
                     else if (precision_run)
@@ -666,10 +669,10 @@ namespace SkySpaceAgency.Landing
             Position final_position = new Position(body.SimulationObject.transform.celestialFrame, final_rel_pos);
             body.GetLatLonAltFromRadius(final_position, out predicted_landing_lat, out predicted_landing_lon, out _);
 
-            if (settings.precision_landing.V)
+            if (settings.precision_landing.V || return_relay_run)
             {
                 target_error_m = HaversineDistanceMeters(predicted_landing_lat, predicted_landing_lon,
-                    settings.target_latitude.V, settings.target_longitude.V, body.radius);
+                    TargetLatitude, TargetLongitude, body.radius);
             }
 
             return collide;
@@ -858,6 +861,9 @@ namespace SkySpaceAgency.Landing
             reentry_run = false;
             boost_back_run = false;
             ResetDescent();
+            // The Return pilot's hand-over (StartReturnRelay): its own start checks, whatever the Land tab's mode is.
+            if (relay_requested)
+                return CheckCanStartRelay();
             if (parachute_mode)
             {
                 if (!CheckCanStartParachute())
@@ -1007,6 +1013,7 @@ namespace SkySpaceAgency.Landing
         // Nothing relights the engines afterwards, even on a bounce or a slide.
         void FinishLanding(string how)
         {
+            landed_finish = true;
             logger.LogInfo($"[Landing] touchdown in {mode}: {how}" +
                 $", altitude {altitude:n1} m, fall speed {current_falling_speed:n2} m/s");
             current_vessel.SetThrottle(0);

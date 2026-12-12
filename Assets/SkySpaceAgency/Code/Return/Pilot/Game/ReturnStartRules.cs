@@ -46,6 +46,9 @@ namespace SkySpaceAgency.Return.Pilot.Game
         public int EngineCount;
         /// <summary>Δv left in vacuum terms (m/s) as the game reports it; NaN when the game has no figure yet (not a refusal).</summary>
         public double DeltaVMps = double.NaN;
+        /// <summary>R2.4: a problem that would stop the hand-over to Land at the end of the coast and that can be seen now (Redux's
+        /// impact-prediction settings; see <see cref="ReturnRelay.StartProblem"/>). Null: none.</summary>
+        public string RelayProblem;
     }
 
     /// <summary>Thresholds of the start rule, with defaults. A plain settable bag of numbers.</summary>
@@ -145,6 +148,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
             if (!s.PlaceChosen) v.Problems.Add(NoPlaceMessage);
             if (!s.HasControlSource) v.Problems.Add(NoControlMessage);
             if (s.EngineCount <= 0) v.Problems.Add(NoEngineMessage);
+            if (!string.IsNullOrEmpty(s.RelayProblem)) v.Problems.Add(s.RelayProblem);
 
             // On the ground the trajectory, altitude and speed checks add only noise: the landed refusal says it.
             if (!s.Landed)

@@ -57,6 +57,9 @@ namespace SkySpaceAgency.Return.Pilot.Game
                 input.SurfaceSpeedMps = Safe(() => current_vessel.VesselVehicle.SurfaceSpeed, double.NaN);
                 input.PeriapsisAltitudeM = PeriapsisAltitude(v, now);
                 input.EngineCount = engines.ReadEngines(v).Count;
+                // R2.4: the hand-over to Land needs Redux's impact prediction on a body with air: say it now, not at the end of the coast.
+                input.RelayProblem = ReturnRelay.StartProblem(input.BodyHasAtmosphere,
+                    input.BodyHasAtmosphere ? Safe(() => ReduxImpactPrediction.AtmoSettingsProblem(), null) : null);
                 double dv = Safe(() => v.VesselDeltaV != null ? v.VesselDeltaV.TotalDeltaVVac : double.NaN, double.NaN);
                 input.DeltaVMps = dv;
                 if (PlaceReads.Vessel(out string vBody, out _, out _, out guid, out string why))
@@ -108,7 +111,8 @@ namespace SkySpaceAgency.Return.Pilot.Game
             logger.LogInfo($"[Return] case: {result.Reason} (along {result.AlongTrackMetres:0} m, cross {result.CrossTrackMetres:0} m; " +
                 $"no-burn impact lat {impactLat:0.000} lon {impactLon:0.000}, airless model: drag is ignored)");
 
-            // The budget. The entry burn and the landing are R2.4: their delta-v here are placeholders, said so on the line.
+            // The budget. R2.4 hands the entry and the landing to Land, which sizes its own burns: the entry burn counts 0 (the heat
+            // guard of Land spends what it needs) and the landing keeps Land's 600 m/s boost-back reserve as a placeholder.
             double g = Gravity(vessel);
             double twr = g > 0 ? burn_dV.full_dv / g : 0;
             LandingDvPlaceholder = BoostBackBurn.landing_reserve_mps;
@@ -121,11 +125,11 @@ namespace SkySpaceAgency.Return.Pilot.Game
                 ThrustToWeightAtLanding = twr,
                 HasControlSource = input.HasControlSource,
                 Heat = ReturnHeatVerdict.NotJudged,
-                HeatNote = "heat is not judged yet: the entry is R2.4",
+                HeatNote = "heat is not judged by the Return: Land's heat guard handles the entry",
             };
             Budget = ReturnBudget.Evaluate(budgetInput);
             logger.LogInfo(string.Format(Inv,
-                "[Return] budget: boostback {0:0} m/s, entry 0 m/s (R2.4: placeholder), landing {1:0} m/s (R2.4: placeholder, Land's boost-back reserve), " +
+                "[Return] budget: boostback {0:0} m/s, entry 0 m/s (placeholder: Land's heat guard decides), landing {1:0} m/s (placeholder, Land's boost-back reserve), " +
                 "needed {2:0} m/s with the margin, available {3:0} m/s, thrust-to-weight now {4:0.00} -> {5}",
                 BoostbackDv, LandingDvPlaceholder, Budget.NeededDv, Budget.AvailableDv, twr,
                 Budget.Feasible ? "feasible" : string.Join("; ", Budget.Reasons())));
@@ -405,10 +409,10 @@ namespace SkySpaceAgency.Return.Pilot.Game
                 VerticalSpeed = Safe(() => current_vessel.VesselVehicle.VerticalSpeed, double.NaN),
                 HeatRatio = double.NaN,
                 HeatLimit = double.NaN,
-                EntryBurnWanted = false,      // R2.4
+                EntryBurnWanted = false,      // the entry is Land's (R2.4)
                 EntryBurnAltitude = double.NaN,
                 InterfaceAltitude = body != null && body.hasAtmosphere ? body.atmosphereDepth : 5000.0,
-                EngineLightPossible = false,  // R2.4 lights the entry and landing burns
+                EngineLightPossible = false,  // the entry and landing burns are Land's (R2.4): the machine never lights them itself
                 Landed = false,
                 AbortRequested = abort_requested,
             };

@@ -152,7 +152,7 @@ namespace SkySpaceAgency.Landing
                 in_atmosphere = true;
                 last_steer_UT = now;
                 ground_altitude = body.SurfaceProvider.GetTerrainAltitudeFromCenter(
-                    landing.settings.target_latitude.V, landing.settings.target_longitude.V) - body.radius;
+                    landing.TargetLatitude, landing.TargetLongitude) - body.radius;
                 logger.LogInfo(string.Format(Inv, "[EntryGuidance] entered the atmosphere at {0:0} m, angle of attack {1:0}°",
                     altitude, landing.settings.entry_angle_of_attack.V));
                 // Started inside the air and still climbing (a boosted-back stage): nothing to steer
@@ -298,7 +298,7 @@ namespace SkySpaceAgency.Landing
         void Miss(ReduxImpact impact, CelestialBodyComponent body, out double along, out double across)
         {
             var settings = landing.settings;
-            Vector3d target_up = body.GetRelSurfaceNVector(settings.target_latitude.V, settings.target_longitude.V);
+            Vector3d target_up = body.GetRelSurfaceNVector(landing.TargetLatitude, landing.TargetLongitude);
             Vector3d predicted_up = body.GetRelSurfaceNVector(impact.latitude, impact.longitude);
             SplitMiss(target_up, predicted_up, body.radius, hold.flow, hold.side, out along, out across);
         }

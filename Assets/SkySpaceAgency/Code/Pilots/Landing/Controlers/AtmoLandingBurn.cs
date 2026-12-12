@@ -278,8 +278,7 @@ namespace SkySpaceAgency.Landing
         {
             if (!steer_to_target)
                 return Vector3d.zero;
-            var settings = landing.settings;
-            double lat = settings.target_latitude.V, lon = settings.target_longitude.V;
+            double lat = landing.TargetLatitude, lon = landing.TargetLongitude;
             Vector3d to_target = model.SurfaceUp(lat, lon) * model.TerrainRadius(lat, lon) - position;
             return to_target - up * Vector3d.Dot(to_target, up);
         }
