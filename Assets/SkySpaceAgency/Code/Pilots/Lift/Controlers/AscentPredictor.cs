@@ -105,6 +105,29 @@ namespace SkySpaceAgency.Lift
             public bool ok;
             public double delta_v;              // to reach the target apoapsis, plus circularizing there
             public float max_q_kpa;
+            // R3.1 hook (see CutOptions). All stay default (false / 0) when Fly gets no cut options.
+            public bool cut_done;               // the booster was dropped early at cut_time_s
+            public double cut_time_s;           // since the start of the flight
+            public double delta_v_at_cut;       // delta_v spent up to the cut
+            public double delta_v_after_cut;    // delta_v - delta_v_at_cut: what the stages that stay spend after it, circularizing included
+        }
+
+        // R3.1 hook (additive, off by default): drop one stage early. The stage at stage_index in this predictor's list of burning
+        // stages (not the game's stage number) is separated at the first step at or after at_time_s while it is the burning stage,
+        // with the same rule as a stage that has run dry: the mass falls to the next stage's start mass. Fly with null options
+        // runs exactly the code it ran before the hook existed.
+        public class CutOptions
+        {
+            public double at_time_s;
+            public int booster_stage_index;
+        }
+
+        // R3.1 hook: the state at the start of each step of a flight, for a caller that wants samples along it (x along "up" at the
+        // start, y downrange; velocities inertial in that plane; t seconds since the start; mass in t).
+        public struct FlySample
+        {
+            public double t, x, y, vx, vy, mass, altitude;
+            public int stage_index;
         }
 
         readonly double mu, body_radius, atmosphere_depth;
@@ -329,8 +352,11 @@ namespace SkySpaceAgency.Lift
         }
 
         // One test flight from the start state. Coordinates: x along "up" at the start, y downrange.
-        public Result Fly(float kick_deg, float hold_s, double drag_factor, StringBuilder trace = null)
+        public Result Fly(float kick_deg, float hold_s, double drag_factor, StringBuilder trace = null,
+            CutOptions cut = null, Action<FlySample> on_step = null)
         {
+            bool cut_done = false;
+            double cut_time = 0, delta_v_at_cut = 0;
             double next_trace_s = 0;
             var control = template.Copy();
             control.kick_deg = kick_deg;
@@ -380,9 +406,26 @@ namespace SkySpaceAgency.Lift
                 double ap_km = (ap_radius - body_radius) / 1000;
                 double remaining_km = target_km - ap_km;
                 if (remaining_km <= end_error_km)
-                    return new Result { ok = true, delta_v = delta_v + Circularize(ap_radius, pe_radius), max_q_kpa = max_q };
+                    return new Result
+                    {
+                        ok = true, delta_v = delta_v + Circularize(ap_radius, pe_radius), max_q_kpa = max_q,
+                        cut_done = cut_done, cut_time_s = cut_time, delta_v_at_cut = delta_v_at_cut,
+                        delta_v_after_cut = cut_done ? delta_v + Circularize(ap_radius, pe_radius) - delta_v_at_cut : 0,
+                    };
 
                 double time_to_ap = GravityTurnControl.SignedTimeToApoapsis(r_vec, v_vec, mu);
+
+                // R3.1 hook: the booster is dropped early (only with cut options).
+                if (cut != null && !cut_done && t >= cut.at_time_s && stage_index == cut.booster_stage_index && stage_index < stages.Count)
+                {
+                    cut_done = true;
+                    cut_time = t;
+                    delta_v_at_cut = delta_v;
+                    double after_cut = stages[stage_index].next_start_mass;
+                    stage_index++;
+                    if (stage_index < stages.Count && !double.IsNaN(after_cut))
+                        mass = Math.Min(mass, after_cut);
+                }
 
                 // Next stage once this one has burnt its fuel.
                 while (stage_index < stages.Count && mass <= stages[stage_index].end_mass)
@@ -392,6 +435,8 @@ namespace SkySpaceAgency.Lift
                     if (stage_index < stages.Count && !double.IsNaN(next))
                         mass = Math.Min(mass, next);
                 }
+                if (on_step != null)
+                    on_step(new FlySample { t = t, x = x, y = y, vx = vx, vy = vy, mass = mass, altitude = altitude, stage_index = stage_index });
                 bool has_stage = stage_index < stages.Count;
                 double liquid = has_stage ? LiquidThrust(stages[stage_index], altitude) : 0;
                 double locked = has_stage ? TotalThrust(stages[stage_index], altitude) - liquid : 0;
