@@ -297,6 +297,7 @@ namespace SkySpaceAgency.Lift
                 VesselKey = vessel.SimulationObject.GlobalId.Guid.ToString("D"),
                 StageCount = count,
                 LastStageActive = count > 0 && staging.AvailableStages[count - 1].IsActive,
+                SeparationStage = stage,
                 Paused = GeneralTools.Game?.UniverseModel?.Time == null || GeneralTools.Game.UniverseModel.Time.IsPaused,
                 Warping = TimeWarpTools.CurrentRateIndex != 0,
                 BoosterPartsTotal = boosterIds.Count,

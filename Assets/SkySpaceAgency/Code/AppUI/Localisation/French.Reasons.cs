@@ -59,8 +59,8 @@ namespace SkySpaceAgency.AppUI.Localisation
             t("the clock was not a number for {0} ticks", "horloge illisible pendant {0} images");
             t("the clock went back ({0} s to {1} s: a reload?)", "l'horloge a reculé ({0} s à {1} s : un rechargement ?)");
             t("the sequence took more than {0} s in phase {1}", "la séquence a dépassé {0} s dans la phase {1}");
-            t("a stage was fired by someone else ({0} stage(s), last active {1} -> {2}, {3}): the plan stands down",
-              "un étage a été déclenché par quelqu'un d'autre ({0} étage(s), dernier actif {1} -> {2}, {3}) : le plan s'arrête");
+            t("the booster's stage {0} was fired by someone else: the plan stands down",
+              "l'étage {0} du booster a été déclenché par quelqu'un d'autre : le plan s'arrête");
             t("booster parts left the vessel ({0} of {1} still attached) without our cut",
               "des pièces du booster sont parties sans notre coupure ({0} sur {1} encore attachées)");
             t("the facts could not be read", "l'état du vaisseau est illisible");

@@ -858,6 +858,16 @@ namespace SkySpaceAgency.AppUI
             _returnCheck.SetTip("Reads the pad and flies a prediction of the ascent (about a second), then shows what the plan found. Read-only: nothing is fired, staged or throttled. Start checks again by itself");
             _returnCheck.SetEnabled(false);
             g.Add(row);
+            // What the flight is doing comes first: the pre-flight forecast below goes stale once the run has started.
+            _returnLivePill = new AppPill(StatusKind.Neutral, "");
+            _returnLivePill.style.display = DisplayStyle.None;
+            g.Add(_returnLivePill);
+            _returnLiveRows = new AppInfoTable();
+            _returnLiveRows.style.display = DisplayStyle.None;
+            g.Add(_returnLiveRows);
+            _returnLiveLines = Ui.Box("ssa-lift-return__lines");
+            g.Add(_returnLiveLines);
+
             _returnPill = new AppPill(StatusKind.Neutral, "Not checked");
             g.Add(_returnPill);
             _returnSummary = new AppNote();
@@ -870,15 +880,6 @@ namespace SkySpaceAgency.AppUI
             _returnFooter = new AppNote();
             _returnFooter.Set("");
             g.Add(_returnFooter);
-
-            _returnLivePill = new AppPill(StatusKind.Neutral, "");
-            _returnLivePill.style.display = DisplayStyle.None;
-            g.Add(_returnLivePill);
-            _returnLiveRows = new AppInfoTable();
-            _returnLiveRows.style.display = DisplayStyle.None;
-            g.Add(_returnLiveRows);
-            _returnLiveLines = Ui.Box("ssa-lift-return__lines");
-            g.Add(_returnLiveLines);
 
             _returnGroup = g;
             _preflightKey = _liveKey = _rowsKey = _liveRowsKey = _sidePillKey = null;

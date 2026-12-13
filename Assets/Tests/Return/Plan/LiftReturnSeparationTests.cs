@@ -44,7 +44,7 @@ public class LiftReturnSeparationTests
             M = new LiftReturnSeparation(World, Log.Add, null, p);
             F = new SeparationFacts
             {
-                VesselKey = "v1", StageCount = 4, LastStageActive = true, BoosterPartsAttached = 10, BoosterPartsTotal = 10, KeptPartsAllPresent = true,
+                VesselKey = "v1", StageCount = 4, LastStageActive = true, SeparationStage = 2, BoosterPartsAttached = 10, BoosterPartsTotal = 10, KeptPartsAllPresent = true,
                 BoosterThrustKn = 800, BoosterFullThrustKn = 800, UpperEnginesLit = 0,
             };
         }
@@ -550,17 +550,41 @@ public class LiftReturnSeparationTests
         Assert.AreEqual(0, f.World.BoosterFires);
     }
 
+    // Seen in game (2026-12-14): a high thrust-to-weight rocket had left the ground before the next read, and the launch stage
+    // was taken for somebody else's staging.
     [Test]
-    public void TheLaunchStageFiredOnThePad_MovesTheBaselineInsteadOfCancelling()
+    public void TheLaunchStageFiredBetweenTwoReads_AfterLiftoff_DoesNotCancel()
     {
         var f = new Flight();
-        f.Since = -4; // still on the ground
-        f.Steps(2);
-        f.F.StageCount = 3; // the launch stage fires on the pad
+        f.F.LastStageActive = false; // on the pad: the next activation is stage 3
+        f.Since = 0;
+        f.Steps(1);
+        f.F.LastStageActive = true; // fired, and already off the ground at the next read
+        f.Since = 1;
         f.Steps(4);
-        Assert.AreEqual(SeparationPhase.Armed, f.M.Phase);
-        Assert.IsFalse(f.M.IsEnded);
+        Assert.AreEqual(SeparationPhase.Armed, f.M.Phase, string.Join(" | ", f.Log));
     }
+
+    [Test]
+    public void AnEarlierStageFiredDuringTheAscent_DoesNotCancel()
+    {
+        var f = new Flight();
+        f.F.StageCount = 5;
+        f.F.SeparationStage = 1;
+        f.Steps(4);
+        f.F.StageCount = 4; // side boosters dropped: the next activation is stage 2, ours is still ahead
+        f.Steps(4);
+        Assert.AreEqual(SeparationPhase.Armed, f.M.Phase, string.Join(" | ", f.Log));
+    }
+
+    [TestCase(4, false, 2, false)]
+    [TestCase(4, true, 2, false)]
+    [TestCase(3, true, 2, true)]
+    [TestCase(1, false, 0, false)]
+    [TestCase(1, true, 0, true)]
+    [TestCase(0, false, 2, true)]
+    public void SeparationPassed_OnlyWhenTheNextActivationIsPastIt(int count, bool lastActive, int separation, bool passed) =>
+        Assert.AreEqual(passed, LiftReturnSeparation.SeparationPassed(count, lastActive, separation));
 
     [Test]
     public void ALitUpperEngineAtTheCut_RefusesTheCut_TheThrottleIsNeverHeld()

@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using SkySpaceAgency.Landing.Precision;
 using SkySpaceAgency.Return.Plan;
 
 namespace SkySpaceAgency.Lift
@@ -110,6 +111,8 @@ namespace SkySpaceAgency.Lift
         public string VesselKey;
         public int StageCount;
         public bool LastStageActive;
+        /// <summary>The stage number the plan fires to drop the booster. Activations before it (the launch stage, earlier drops) are normal.</summary>
+        public int SeparationStage;
         /// <summary>How many of the booster's parts the active vessel still holds, and how many it held at the start.</summary>
         public int BoosterPartsAttached, BoosterPartsTotal;
         /// <summary>The active vessel holds every part that must stay (the upper stack).</summary>
@@ -152,8 +155,6 @@ namespace SkySpaceAgency.Lift
         int badClockTicks;
         bool haveBaseline;
         string key;
-        int baseStageCount;
-        bool baseLastActive;
         SeparationFacts before;
 
         public LiftReturnSeparation(ISeparationWorld world, Action<string> log, SeparationTrigger trigger = null, SeparationParams parameters = null)
@@ -204,6 +205,10 @@ namespace SkySpaceAgency.Lift
         /// <summary>Lift's subpilot waits while true: the sequence runs, or the ascent has just ended and the decision is due.</summary>
         public bool HoldsPilot => StandsDownAutoStaging
             || (phase == SeparationPhase.Armed && AscentEnded && clock - ascentEndT < p.AscentEndHoldS);
+
+        /// <summary>The next activation is already past the booster's stage: somebody fired it, or staging no longer matches the plan.</summary>
+        public static bool SeparationPassed(int stageCount, bool lastStageActive, int separationStage) =>
+            JettisonPlan.NextStage(stageCount, lastStageActive) < separationStage;
 
         /// <summary>A vessel change right now is the split of our own activation: the run goes on (the glue also checks the kept parts).</summary>
         public bool CanSurviveVesselChange => phase == SeparationPhase.Verifying || phase == SeparationPhase.WaitingUpper || phase == SeparationPhase.LightingUpper;
@@ -286,33 +291,24 @@ namespace SkySpaceAgency.Lift
 
             if (input.FactsOk)
             {
-                if (!haveBaseline || input.SecondsSinceLiftoff <= 0)
+                if (!haveBaseline)
                 {
-                    // On the pad the player may still stage (the launch stage): the baseline follows until the vessel has left the ground.
-                    if (haveBaseline && f.VesselKey != key)
-                    {
-                        End(SeparationEnd.Cancelled, "the active vessel changed before liftoff");
-                        return;
-                    }
-                    key = f.VesselKey; baseStageCount = f.StageCount; baseLastActive = f.LastStageActive; haveBaseline = true;
+                    key = f.VesselKey; haveBaseline = true;
                 }
-                else
+                else if (f.VesselKey != key)
                 {
-                    if (f.VesselKey != key)
-                    {
-                        End(SeparationEnd.Cancelled, "the active vessel changed");
-                        return;
-                    }
-                    if (f.StageCount != baseStageCount || f.LastStageActive != baseLastActive)
-                    {
-                        End(SeparationEnd.Cancelled, string.Format(Inv, "a stage was fired by someone else ({0} stage(s), last active {1} -> {2}, {3}): the plan stands down",
-                            baseStageCount, baseLastActive, f.StageCount, f.LastStageActive));
-                        return;
-                    }
+                    End(SeparationEnd.Cancelled, "the active vessel changed");
+                    return;
                 }
                 if (f.BoosterPartsTotal > 0 && f.BoosterPartsAttached < f.BoosterPartsTotal)
                 {
                     End(SeparationEnd.Cancelled, string.Format(Inv, "booster parts left the vessel ({0} of {1} still attached) without our cut", f.BoosterPartsAttached, f.BoosterPartsTotal));
+                    return;
+                }
+                // The launch stage and earlier drops are fired by the player or the auto-staging: only the booster's own stage matters.
+                if (SeparationPassed(f.StageCount, f.LastStageActive, f.SeparationStage))
+                {
+                    End(SeparationEnd.Cancelled, string.Format(Inv, "the booster's stage {0} was fired by someone else: the plan stands down", f.SeparationStage));
                     return;
                 }
             }

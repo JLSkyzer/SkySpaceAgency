@@ -2,6 +2,10 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### "Plan the return" no longer stands down at liftoff (2026-12-14; not yet checked in game)
+
+- Seen in game: on a high thrust-to-weight rocket the launch stage was taken for somebody else's staging and the plan was cancelled at liftoff, so nothing separated. The watch now only stands down when the booster's own stage has been fired or booster parts have left. The live state of the plan is now shown above the pre-flight forecast.
+
 ### The interface follows the game's language: French (2026-12-14; not yet checked in game)
 
 - When the game is set to French, the window, the compact flight bar, the VAB tools window, tooltips and the pilots' status, refusal and abort messages are shown in French. In any other language they stay in English, and a text that has no French entry is shown in English. Logs and the files the mod writes stay in English.
