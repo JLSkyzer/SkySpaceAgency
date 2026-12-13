@@ -153,18 +153,20 @@ public static class UiLayoutHarness
             // A Label whose text does not fit its rect.
             if (e is Label label && !string.IsNullOrEmpty(label.text) && label.visible && !AutoSized(label))
             {
+                // The text on screen: a localised label keeps the English in `text`.
+                string shown = label is SkySpaceAgency.AppUI.Localisation.Localised.Label localised ? localised.Shown : label.text;
                 var pad = Padding(label);
                 float innerW = r.width - pad.x, innerH = r.height - pad.y;
                 bool wraps = label.resolvedStyle.whiteSpace == WhiteSpace.Normal || label.resolvedStyle.whiteSpace == WhiteSpace.PreWrap;
                 if (wraps)
                 {
-                    Vector2 size = label.MeasureTextSize(label.text, Mathf.Max(innerW, 1), VisualElement.MeasureMode.Exactly, 0, VisualElement.MeasureMode.Undefined);
+                    Vector2 size = label.MeasureTextSize(shown, Mathf.Max(innerW, 1), VisualElement.MeasureMode.Exactly, 0, VisualElement.MeasureMode.Undefined);
                     if (size.y > innerH + Tol)
                         issues.Add($"text clipped (height {size.y:0.#} > {innerH:0.#}): {Describe(e)}");
                 }
                 else
                 {
-                    Vector2 size = label.MeasureTextSize(label.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+                    Vector2 size = label.MeasureTextSize(shown, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
                     if (size.x > innerW + Tol)
                         issues.Add($"text clipped (width {size.x:0.#} > {innerW:0.#}): {Describe(e)}");
                 }

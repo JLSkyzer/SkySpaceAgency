@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
+using SkySpaceAgency.AppUI.Localisation;
 
 namespace SkySpaceAgency.AppUI
 {
@@ -13,7 +14,7 @@ namespace SkySpaceAgency.AppUI
     {
         public static Label Label(string text, params string[] classes)
         {
-            var l = new Label(text);
+            var l = new Localised.Label(text);
             foreach (string c in classes) l.AddToClassList(c);
             return l;
         }

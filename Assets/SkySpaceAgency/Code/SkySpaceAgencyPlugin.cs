@@ -5,6 +5,7 @@ using System.Reflection;
 using JetBrains.Annotations;
 using SpaceWarp2.UI.API.Appbar;
 using SkySpaceAgency.UI;
+using SkySpaceAgency.AppUI.Localisation;
 using UitkForKsp2.API;
 using UnityEngine;
 using KTools;
@@ -104,11 +105,12 @@ namespace SkySpaceAgency
         public override void OnPreInitialized()
         {
             logger = SWLogger;
+            GameLanguage.Sync(true);
             try
             {
                 window_shortcut = new ConfigValue<KeyboardShortcut>(SWConfiguration.Bind(
                     "Keybinds", "Toggle window", ModIdentity.DefaultWindowShortcut,
-                    "Opens or closes the " + ModIdentity.Title + " window in flight."));
+                    Loc.Tr("Opens or closes the " + ModIdentity.Title + " window in flight.")));
                 logger.LogInfo($"[Plugin] window shortcut: {window_shortcut.Value}");
             }
             catch (System.Exception e)
@@ -216,7 +218,7 @@ namespace SkySpaceAgency
             // window above keeps its own scene gating (SceneTransition). It is created on first use and
             // borrows the main window's style sheets, so it needs no Addressables entry of its own.
             Appbar.RegisterOABAppButton(
-                SWMetadata.Name + " VAB tools",
+                Loc.Tr(SWMetadata.Name + " VAB tools"),
                 ToolbarOabButtonID,
                 AssetsLoader.LoadIcon("icon.png"),
                 isOpen =>

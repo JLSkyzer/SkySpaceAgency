@@ -9,6 +9,7 @@ using SkySpaceAgency.Transfer;
 using SsaUI;
 using UnityEngine;
 using UnityEngine.UIElements;
+using SkySpaceAgency.AppUI.Localisation;
 
 namespace SkySpaceAgency.AppUI
 {
@@ -309,7 +310,7 @@ namespace SkySpaceAgency.AppUI
             telemetry.Add(_stagesNote);
             _returnSidePill = new AppPill(StatusKind.Neutral, "");
             _returnSidePill.style.display = DisplayStyle.None;
-            _returnSidePill.tooltip = "The return plan (Advanced > Plan the return)";
+            _returnSidePill.SetTip("The return plan (Advanced > Plan the return)");
             telemetry.Add(_returnSidePill);
             telemetry.Add(Ui.Box("ssa-grow"));
             telemetry.Add(_status.Pill);
@@ -351,7 +352,7 @@ namespace SkySpaceAgency.AppUI
 
         static T Tip<T>(T e, string tooltip) where T : VisualElement
         {
-            e.tooltip = tooltip;
+            e.SetTip(tooltip);
             return e;
         }
 
@@ -854,7 +855,7 @@ namespace SkySpaceAgency.AppUI
 
             var row = new AppButtonRow();
             _returnCheck = row.Add("Check the plan", OnCheckPlan);
-            _returnCheck.tooltip = "Reads the pad and flies a prediction of the ascent (about a second), then shows what the plan found. Read-only: nothing is fired, staged or throttled. Start checks again by itself";
+            _returnCheck.SetTip("Reads the pad and flies a prediction of the ascent (about a second), then shows what the plan found. Read-only: nothing is fired, staged or throttled. Start checks again by itself");
             _returnCheck.SetEnabled(false);
             g.Add(row);
             _returnPill = new AppPill(StatusKind.Neutral, "Not checked");

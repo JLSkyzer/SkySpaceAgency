@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using SkySpaceAgency.AppUI.Localisation;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -102,6 +103,7 @@ namespace SkySpaceAgency.AppUI
             row.Add(Files);
             RefreshButton = Add(row, "Refresh", AppButton.Kind.Plain, onRefresh);
             RefreshButton.AddToClassList("ssa-vab__last");
+            RefreshButton.AddToClassList("ssa-vab__refresh");
             import.Add(row);
             ImportButton = Add(import, "Import (replaces the current rocket)", AppButton.Kind.Abort, onImport);
             ImportButton.AddToClassList("ssa-vab__last");
@@ -137,7 +139,7 @@ namespace SkySpaceAgency.AppUI
         /// <summary>Shows a message: the status pill takes it (coloured by what it says), the journal keeps the earlier ones.</summary>
         public void SetStatus(string text)
         {
-            Journal.Add(text);
+            Journal.Add(Loc.Tr(text));
             StatusPill.Set(VabStatus.KindOf(text), text);
             JournalNote.Set(Journal.Earlier);
         }

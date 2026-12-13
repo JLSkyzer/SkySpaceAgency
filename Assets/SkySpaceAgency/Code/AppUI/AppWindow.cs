@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using KTools;
+using SkySpaceAgency.AppUI.Localisation;
 using SkySpaceAgency.UI;
 using UitkForKsp2.API;
 using UnityEngine;
@@ -83,11 +84,13 @@ namespace SkySpaceAgency.AppUI
         AppWindowView _view;
         WindowSizeSaver _size;
         bool _open, _reclamp, _awaitLayout;
+        int _language;
 
         public AppWindowView View => _view;
 
         public static AppWindow Create(VisualTreeAsset uxml)
         {
+            GameLanguage.Sync(true);   // before any text is built
             var options = new WindowOptions
             {
                 WindowId = ModIdentity.AppWindowId,
@@ -133,6 +136,7 @@ namespace SkySpaceAgency.AppUI
             host.style.position = Position.Absolute;
             host.style.left = 0; host.style.top = 0; host.style.right = 0; host.style.bottom = 0;
 
+            _language = Loc.Version;
             var context = new AppTabContext
             {
                 Plugin = SkySpaceAgencyPlugin.Instance,
@@ -223,6 +227,13 @@ namespace SkySpaceAgency.AppUI
         {
             ApplyScale();
             if (_view == null) return;
+            GameLanguage.Sync();
+            if (_language != Loc.Version)
+            {
+                _language = Loc.Version;
+                Loc.Relocalise(_view);
+                Loc.Relocalise(_hud);
+            }
             if (_open)
             {
                 try { _view.Tick(); _view.HeaderData.Tick(_context, _view.AnyRunning); }

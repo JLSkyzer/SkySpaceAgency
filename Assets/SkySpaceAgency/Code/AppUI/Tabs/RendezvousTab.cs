@@ -8,6 +8,7 @@ using SkySpaceAgency.Transfer;
 using SsaUI;
 using UnityEngine;
 using UnityEngine.UIElements;
+using SkySpaceAgency.AppUI.Localisation;
 
 namespace SkySpaceAgency.AppUI
 {
@@ -113,7 +114,8 @@ namespace SkySpaceAgency.AppUI
             _ourDrop.changed += i => { _ourPick = i >= 0 && i < _ourPorts.Count ? _ourPorts[i].Id : null; PortSummary(); };
             _theirDrop = new AppDropdown("Target's", RendezvousReadout.Labels(_theirPorts), 0);
             _theirDrop.changed += i => { _theirPick = i >= 0 && i < _theirPorts.Count ? _theirPorts[i].Id : null; PortSummary(); };
-            _ourDrop.Input.tooltip = _theirDrop.Input.tooltip = "Auto: the free compatible pair that needs the least rotation";
+            _ourDrop.Input.SetTip("Auto: the free compatible pair that needs the least rotation");
+            _theirDrop.Input.SetTip("Auto: the free compatible pair that needs the least rotation");
             _portPicker.Add(_ourDrop);
             _portPicker.Add(_theirDrop);
             _portPicker.style.display = DisplayStyle.None;
@@ -123,7 +125,7 @@ namespace SkySpaceAgency.AppUI
             target.Add(_portHint);
 
             _prepare = AppBind.Switch("Prepare only", RendezvousSettings.prepare_only);
-            _prepare.tooltip = "Make one game node at a time for the rendezvous burns; no warp. The docking is always flown";
+            _prepare.SetTip("Make one game node at a time for the rendezvous burns; no warp. The docking is always flown");
             target.Add(_prepare);
             _translationNote = new AppNote("RCS for the approach, the main engine if there is no RCS: chosen by a thruster probe when the docking starts.");
             target.Add(_translationNote);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using SkySpaceAgency.AppUI.Localisation;
 
 namespace SkySpaceAgency.AppUI
 {
@@ -87,9 +88,9 @@ namespace SkySpaceAgency.AppUI
             _alertRow.style.display = DisplayStyle.None;
 
             StopButton = new HudIconButton(HudIconButton.Glyph.Stop, () => _stop?.Invoke());
-            StopButton.tooltip = "Stop the pilot";
+            StopButton.SetTip("Stop the pilot");
             OpenButton = new HudIconButton(HudIconButton.Glyph.Window, RaiseOpen);
-            OpenButton.tooltip = "Open the full window";
+            OpenButton.SetTip("Open the full window");
             Add(StopButton);
             Add(OpenButton);
 

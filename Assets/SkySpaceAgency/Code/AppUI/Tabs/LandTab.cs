@@ -12,6 +12,7 @@ using SkySpaceAgency.Landing.Heating;
 using SkySpaceAgency.Landing.Precision;
 using UnityEngine;
 using UnityEngine.UIElements;
+using SkySpaceAgency.AppUI.Localisation;
 
 namespace SkySpaceAgency.AppUI
 {
@@ -175,7 +176,7 @@ namespace SkySpaceAgency.AppUI
             box.Add(StageAtmo);
 
             _precisionAtmo = AppBind.Switch("Precision landing", _atmo.precision_landing);
-            _precisionAtmo.tooltip = "Parachute mode: deorbit with the engines, jettison the service module and land under the parachutes near the target";
+            _precisionAtmo.SetTip("Parachute mode: deorbit with the engines, jettison the service module and land under the parachutes near the target");
             box.Add(_precisionAtmo);
             _atmoPrecisionNote = new AppNote("Precision: Parachute mode only on atmospheric bodies.");
             box.Add(_atmoPrecisionNote);
@@ -194,7 +195,7 @@ namespace SkySpaceAgency.AppUI
             };
 
             var legs = AppBind.Switch("Deploy legs early", _atmo.deploy_legs_early);
-            legs.tooltip = "Propulsive landing: deploy the legs when braking starts instead of at Touch Down";
+            legs.SetTip("Propulsive landing: deploy the legs when braking starts instead of at Touch Down");
             box.Add(legs);
             box.Add(HeatGuardRow());
 
@@ -208,7 +209,7 @@ namespace SkySpaceAgency.AppUI
             var box = Ui.Box("ssa-land-plan");
             box.name = "land-plan-vac";
             var precision = AppBind.Switch("Precision landing", _vac.precision_landing);
-            precision.tooltip = "Steer toward a chosen landing site instead of braking straight down wherever the current course lands";
+            precision.SetTip("Steer toward a chosen landing site instead of braking straight down wherever the current course lands");
             box.Add(precision);
             _orbitGate = new AppNote();
             _orbitGate.AddToClassList("ssa-land-alert");
@@ -219,7 +220,7 @@ namespace SkySpaceAgency.AppUI
             StageVac = StageChoice("land-stage-vac");
             box.Add(StageVac);
             var legs = AppBind.Switch("Deploy legs early", _vac.deploy_legs_early);
-            legs.tooltip = "Deploy the landing legs when braking starts instead of at Touch Down";
+            legs.SetTip("Deploy the landing legs when braking starts instead of at Touch Down");
             box.Add(legs);
             VacAdvanced = Advanced(_vac, _tdVac, atmospheric: false);
             box.Add(VacAdvanced);
@@ -246,7 +247,7 @@ namespace SkySpaceAgency.AppUI
             var row = Ui.Box("ssa-land-guard");
             row.Add(Ui.Label("Heat guard", "ssa-switch__label"));
             row.Add(Ui.Label("automatic · on at " + Ui.Num((float)HeatGuard.On * 100, "0") + " %, off under " + Ui.Num((float)HeatGuard.Off * 100, "0") + " %", "ssa-land-guard__value"));
-            row.tooltip = "Atmospheric descent: above 75 % of an engine's max temperature the pilot thrusts retrograde, until it is under 70 %. It alerts above 90 %. Always on.";
+            row.SetTip("Atmospheric descent: above 75 % of an engine's max temperature the pilot thrusts retrograde, until it is under 70 %. It alerts above 90 %. Always on.");
             return row;
         }
 
@@ -254,7 +255,7 @@ namespace SkySpaceAgency.AppUI
         {
             var d = new AppDropdown("Land with stage", new List<string>(), -1);
             d.name = name;
-            d.tooltip = "Brake with the lower stages first, drop them when they are empty or at the drop height, and land on the chosen stage. The current stage lands as before.";
+            d.SetTip("Brake with the lower stages first, drop them when they are empty or at the drop height, and land on the chosen stage. The current stage lands as before.");
             d.changed += _ =>
             {
                 if (_pilot == null) return;
@@ -293,21 +294,21 @@ namespace SkySpaceAgency.AppUI
                 _vacPrecisionAdvanced = Ui.Box("ssa-land-group");
                 _vacPrecisionAdvanced.Add(SectionTitle("PRECISION LANDING"));
                 var steer = AppBind.Slider("Max steering angle", td.steering_max_angle, Deg);
-                steer.tooltip = "Largest tilt off vertical the terminal guidance may use below the Touch Down altitude; it also sizes the lateral Δv reserve. 0 refuses precision landing.";
+                steer.SetTip("Largest tilt off vertical the terminal guidance may use below the Touch Down altitude; it also sizes the lateral Δv reserve. 0 refuses precision landing.");
                 _vacPrecisionAdvanced.Add(steer);
                 sec.Add(_vacPrecisionAdvanced);
             }
 
             sec.Add(SectionTitle("WARP"));
             var auto = AppBind.Switch("Auto warp", s.auto_warp);
-            auto.tooltip = "Warp time before burn";
+            auto.SetTip("Warp time before burn");
             sec.Add(auto);
             var warp = Ui.Box("ssa-land-group");
             var duration = AppBind.Field("Rotation warp duration", s.rotation_warp_duration, "s");
-            duration.tooltip = "During Rotation Warp, Attitude is checked";
+            duration.SetTip("During Rotation Warp, Attitude is checked");
             warp.Add(duration);
             var rot = AppBind.Slider("Safe warp rotation", s.max_rotation, Deg);
-            rot.tooltip = "Max angle (stop warp when reached)";
+            rot.SetTip("Max angle (stop warp when reached)");
             warp.Add(rot);
             sec.Add(warp);
             s.auto_warp.listen(v => warp.style.display = v ? DisplayStyle.Flex : DisplayStyle.None);
@@ -318,14 +319,14 @@ namespace SkySpaceAgency.AppUI
 
             sec.Add(SectionTitle("TOUCH DOWN"));
             var alt = AppBind.Slider("Start touch-down altitude", s.start_touchdown_altitude, v => StrTool.DistanceToString(v));
-            alt.tooltip = "Altitude for starting Touch-Down Phase";
+            alt.SetTip("Altitude for starting Touch-Down Phase");
             sec.Add(alt);
             var angle = AppBind.Slider("Max angle", td.touch_down_max_angle, Deg);
-            angle.tooltip = "Max Angle for Final touch Down";
+            angle.SetTip("Max Angle for Final touch Down");
             sec.Add(angle);
             var ratio = AppBind.Slider("Altitude / speed ratio", s.touch_down_ratio,
                 v => Ui.Num(v, "0.0#") + (v < 1.2f ? " · safe" : v > 2.3f ? " · danger" : ""));
-            ratio.tooltip = "Speed is based on altitude (Safe - Danger)";
+            ratio.SetTip("Speed is based on altitude (Safe - Danger)");
             sec.Add(ratio);
             sec.Add(AppBind.Slider("Touch-down speed", s.touch_down_speed, v => Ui.Num(v, "0.0#") + " m/s"));
 
@@ -333,13 +334,13 @@ namespace SkySpaceAgency.AppUI
             {
                 sec.Add(SectionTitle("PRECISION RETURN"));
                 var drag = AppBind.Slider("Reentry drag scale", s.reentry_drag_scale, v => Ui.Num(v, "0.00"));
-                drag.tooltip = "Multiplies the capsule's drag in the reentry prediction. 1 = the game's drag data. After a precision return, this tab suggests a value from where the capsule really landed.";
+                drag.SetTip("Multiplies the capsule's drag in the reentry prediction. 1 = the game's drag data. After a precision return, this tab suggests a value from where the capsule really landed.");
                 sec.Add(drag);
             }
 
             var reset = new AppButtonRow();
             reset.Add("Reset", ResetBoth).name = "land-reset" + (atmospheric ? "-atmo" : "-vac");
-            reset.tooltip = "Resets both profiles (atmospheric and vacuum)";
+            reset.SetTip("Resets both profiles (atmospheric and vacuum)");
             sec.Add(reset);
             return sec;
         }
@@ -356,7 +357,7 @@ namespace SkySpaceAgency.AppUI
         {
             var t = AppBind.Text("Drop lower stage at the latest at (km)", s.drop_stage_at_km, "automatic");
             t.Input.isDelayed = true;
-            t.tooltip = "Landing with a chosen stage: drop the lower stage at this height above the ground at the latest. Empty = automatic. A value raises the drop height, never below the safe one.";
+            t.SetTip("Landing with a chosen stage: drop the lower stage at this height above the ground at the latest. Empty = automatic. A value raises the drop height, never below the safe one.");
             t.Input.RegisterValueChangedCallback(e => s.drop_stage_at_km.V = (e.newValue ?? "").Trim());
             void Show(string v) => t.EnableInClassList("ssa-land-field--invalid", double.IsNaN(LandingStages.ParseDropHeight(v)));
             Show(s.drop_stage_at_km.V);

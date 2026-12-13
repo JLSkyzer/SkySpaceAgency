@@ -5,6 +5,7 @@ using SkySpaceAgency.Lift;
 using SkySpaceAgency.Return.Pilot;
 using SkySpaceAgency.Return.Pilot.Game;
 using UnityEngine.UIElements;
+using SkySpaceAgency.AppUI.Localisation;
 
 namespace SkySpaceAgency.AppUI
 {
@@ -117,7 +118,7 @@ namespace SkySpaceAgency.AppUI
             _impactBlock.Add(_impactNote);
             var impactRow = new AppButtonRow();
             ImpactButton = impactRow.Add("Turn on impact prediction", OnTurnOnImpact);
-            ImpactButton.tooltip = "Changes the game's settings: shows the impact prediction in the map and in flight view, and keeps your assumed attitude when it already works";
+            ImpactButton.SetTip("Changes the game's settings: shows the impact prediction in the map and in flight view, and keeps your assumed attitude when it already works");
             _impactBlock.Add(impactRow);
             _impactBlock.style.display = DisplayStyle.None;
             booster.Add(_impactBlock);
@@ -391,7 +392,7 @@ namespace SkySpaceAgency.AppUI
         // A switch of a later step of the roadmap: disabled, and it says why.
         T Planned<T>(T e) where T : VisualElement
         {
-            e.tooltip = ReturnLiveModel.PlannedSwitchTip;
+            e.SetTip(ReturnLiveModel.PlannedSwitchTip);
             return Disable(e);
         }
 

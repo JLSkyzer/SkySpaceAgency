@@ -1,5 +1,6 @@
 using SsaUI;
 using SkySpaceAgency.AppUI;
+using SkySpaceAgency.AppUI.Localisation;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -27,6 +28,7 @@ namespace SkySpaceAgency.UI
         VabToolsView _view;
         bool _isOpen;
         bool _busy;
+        int _language;
 
         public static VabToolsWindow Create(VisualTreeAsset styleSource)
         {
@@ -71,6 +73,8 @@ namespace SkySpaceAgency.UI
             if (!styled)
                 SkySpaceAgencyPlugin.logger.LogWarning("[VabTools] the window's style sheets were not found: the window will look plain.");
 
+            GameLanguage.Sync(true);
+            _language = Loc.Version;
             _view = new VabToolsView(ModIdentity.Title, "VAB tools", OnExport, OnImport, RefreshFiles, OnDump, OnOpenFolder,
                 () => IsWindowOpen = false);
             _view.style.left = 420;
@@ -124,6 +128,12 @@ namespace SkySpaceAgency.UI
         void Update()
         {
             ApplyScale();
+            GameLanguage.Sync();
+            if (_language != Loc.Version)
+            {
+                _language = Loc.Version;
+                Loc.Relocalise(_view);
+            }
             if (_isOpen && (!VabReader.InVab() || SkySpaceAgencyPlugin.Instance == null || !SkySpaceAgencyPlugin.Instance.Enabled))
                 IsWindowOpen = false;
         }

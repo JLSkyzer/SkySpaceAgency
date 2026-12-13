@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using SkySpaceAgency;
 using SkySpaceAgency.AppUI;
+using SkySpaceAgency.AppUI.Localisation;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -11,7 +12,7 @@ using Object = UnityEngine.Object;
 // Lays out the new window (AppUI) without the game, as UiLayoutHarness does for the classic one: the
 // window's Addressables uxml (style sheet and host) cloned into a runtime panel with the SDK's KerbalUI
 // theme, the frame built by AppWindow.BuildView. Renders PNGs for docs/design/ui/foundations:
-//   Unity.exe -batchmode -projectPath <project> -executeMethod AppUiHarness.RenderAll -uiShotsDir <dir> -quit
+//   Unity.exe -batchmode -projectPath <project> -executeMethod AppUiHarness.RenderAll -uiShotsDir <dir> [-uiLang fr] -quit
 public static class AppUiHarness
 {
     public const string AppUxmlPath = ModIdentity.AppWindowAddress;
@@ -89,7 +90,7 @@ public static class AppUiHarness
             SetupVab = v =>
             {
                 v.SetStatus("Put a .json file in vab/imports first (Open folder), then press Refresh.");
-                v.SetStatus("Refused: the game reports that this rocket uses parts not unlocked in this campaign. Your rocket is unchanged.");
+                v.SetStatus("Refused: the game reports that this rocket uses parts not unlocked in this campaign. Your rocket was not changed.");
             },
         });
         list.Add(new Shot { Name = "hud_land", Tab = "land", Texture = new Vector2(1600, 200), Scale = MockupScale, Window = new Rect(-4000, 0, 800, 480), Hud = true });
@@ -216,6 +217,7 @@ public static class AppUiHarness
     {
         string dir = ArgValue("-uiShotsDir") ?? Path.Combine(Path.GetTempPath(), "app-ui-shots");
         Directory.CreateDirectory(dir);
+        if (ArgValue("-uiLang") == "fr") Loc.SetFrench(true);
         Debug.Log($"[AppUiHarness] graphics device {SystemInfo.graphicsDeviceType}");
         foreach (var s in Shots)
         {

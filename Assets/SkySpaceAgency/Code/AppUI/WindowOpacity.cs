@@ -1,4 +1,5 @@
 using System;
+using SkySpaceAgency.AppUI.Localisation;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -46,7 +47,7 @@ namespace SkySpaceAgency.AppUI
             AddToClassList("ssa-opacity");
             AddToClassList("ssa-slider");   // the slider rules of SsaApp.uss (track, fill, knob)
             name = "opacity-bar";
-            tooltip = "Window opacity";
+            Loc.SetTip(this, "Window opacity");
             Add(Ui.Label("OPACITY", "ssa-opacity__label"));
             Input = new Slider(WindowOpacity.Min * 100, WindowOpacity.Max * 100) { value = WindowOpacity.Clamp(value) * 100 };
             Input.AddToClassList("ssa-slider__input");

@@ -6,6 +6,7 @@ using KTools;
 using SkySpaceAgency.Landing;
 using UnityEngine;
 using UnityEngine.UIElements;
+using SkySpaceAgency.AppUI.Localisation;
 
 namespace SkySpaceAgency.AppUI
 {
@@ -51,7 +52,7 @@ namespace SkySpaceAgency.AppUI
             box.Add(text);
             _arrow = Ui.Label("▾", "ssa-land-target__arrow");
             box.Add(_arrow);
-            box.tooltip = "Choose the target among KSC, the point picked on the map and the waypoints of this body";
+            box.SetTip("Choose the target among KSC, the point picked on the map and the waypoints of this body");
             // The box opens the waypoint list under it (the mockup has no separate list: this keeps the plan short).
             box.AddManipulator(new Clickable(() => ShowList(List.style.display == DisplayStyle.None)));
             Add(box);
@@ -302,7 +303,7 @@ namespace SkySpaceAgency.AppUI
             if (block.PickAvailable == available) return;
             block.PickAvailable = available;
             block.Pick.SetEnabled(available);
-            block.Pick.tooltip = available ? PickTooltip : UnavailableText;
+            block.Pick.SetTip(available ? PickTooltip : UnavailableText);
         }
 
         static GameState? CurrentState()

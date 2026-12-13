@@ -7,5 +7,6 @@
 .ssa-vab .ssa-vab__button { flex-grow: 1; flex-shrink: 1; min-width: 0; height: 38px; margin: 0 8px 8px 0; padding: 0 12px; }
 .ssa-vab .ssa-vab__files { flex-grow: 1; flex-shrink: 1; min-width: 0; margin: 0 8px 8px 0; }
 .ssa-vab .ssa-vab__last { margin-right: 0; }
+.ssa-vab .ssa-vab__refresh { flex-grow: 0; flex-shrink: 0; }   /* "Actualiser" keeps its width */
 .ssa-vab .ssa-chips { margin-left: 0; }
 .ssa-vab .ssa-pill { margin-top: 0; }

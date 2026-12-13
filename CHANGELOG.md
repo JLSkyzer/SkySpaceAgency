@@ -2,6 +2,11 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### The interface follows the game's language: French (2026-12-14; not yet checked in game)
+
+- When the game is set to French, the window, the compact flight bar, the VAB tools window, tooltips and the pilots' status, refusal and abort messages are shown in French. In any other language they stay in English, and a text that has no French entry is shown in English. Logs and the files the mod writes stay in English.
+- The language is read from the game while it runs, so changing it in the game's settings changes the mod too.
+
 ### Return tab: "Turn on impact prediction" (2026-12-13; not yet checked in game)
 
 - When Redux's impact prediction is off in the map or in flight view, the Return tab now says so and offers a button that turns it on (both views; the assumed attitude is only changed when it cannot work). No more hunting in the game's settings.

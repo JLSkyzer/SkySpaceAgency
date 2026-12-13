@@ -7,6 +7,7 @@ using SkySpaceAgency.Node;
 using SkySpaceAgency.OrbitPlanning;
 using UnityEngine;
 using UnityEngine.UIElements;
+using SkySpaceAgency.AppUI.Localisation;
 
 namespace SkySpaceAgency.AppUI
 {
@@ -95,7 +96,7 @@ namespace SkySpaceAgency.AppUI
             // TARGET ORBIT
             var target = new AppCard("Target orbit");
             Source = new AppSegmented(new[] { "From orbit", "From flyby" }, 0);
-            Source.tooltip = "Found from the trajectory: an open one (a flyby) is captured first, then shaped.";
+            Source.SetTip("Found from the trajectory: an open one (a flyby) is captured first, then shaped.");
             Source.changed += _ => Source.SetWithoutNotify(_reading.Body.Mu > 0 && IsFlyby(_reading) ? 1 : 0);
             target.Add(Source);
 
@@ -109,9 +110,9 @@ namespace SkySpaceAgency.AppUI
 
             var row2 = Ui.Box("ssa-fields", "ssa-orbit__fields");
             IncField = AppBind.Field("Inclination", OrbitSettings.inc_deg, "°", "0.0#");
-            NodeField = new AppTextField("Ascending node", "free");
+            NodeField = new AppTextField("Ascending node", Loc.Tr("free"));
             NodeField.AddToClassList("ssa-field--last");
-            NodeField.tooltip = "Not chosen: the plane change is made at the farther of the two orbital nodes.";
+            NodeField.SetTip("Not chosen: the plane change is made at the farther of the two orbital nodes.");
             NodeField.SetEnabled(false);
             row2.Add(IncField);
             row2.Add(NodeField);
@@ -119,14 +120,14 @@ namespace SkySpaceAgency.AppUI
 
             var switches = Ui.Box("ssa-orbit__switches");
             ApSwitch = AppBind.Switch("Change Ap", OrbitSettings.ap_enabled);
-            ApSwitch.tooltip = "Change the apoapsis altitude";
+            ApSwitch.SetTip("Change the apoapsis altitude");
             PeSwitch = AppBind.Switch("Change Pe", OrbitSettings.pe_enabled);
-            PeSwitch.tooltip = "Change the periapsis altitude";
+            PeSwitch.SetTip("Change the periapsis altitude");
             IncSwitch = AppBind.Switch("Change inclination", OrbitSettings.inc_enabled);
-            IncSwitch.tooltip = "Change the inclination (0 equatorial, 90 polar)";
+            IncSwitch.SetTip("Change the inclination (0 equatorial, 90 polar)");
             OneNodeSwitch = new AppSwitch("One node at a time", true);
-            OneNodeSwitch.tooltip = "Always on: the game keeps only one node of a plan, so each next node is made " +
-                "after the previous burn, from the orbit actually reached.";
+            OneNodeSwitch.SetTip("Always on: the game keeps only one node of a plan, so each next node is made " +
+                "after the previous burn, from the orbit actually reached.");
             OneNodeSwitch.SetEnabled(false);
             OneNodeSwitch.AddToClassList("ssa-orbit__locked");
             switches.Add(ApSwitch);
@@ -189,7 +190,7 @@ namespace SkySpaceAgency.AppUI
             SetPhases(null, 0);
             page.Actions.SetNote("Each step is planned again from the orbit actually reached");
             PlanButton = page.Actions.AddButton("Plan", AppButton.Kind.Plain, PlanNow);
-            PlanButton.tooltip = "Plan again now from the current orbit (the preview also follows the orbit by itself).";
+            PlanButton.SetTip("Plan again now from the current orbit (the preview also follows the orbit by itself).");
             MainButton = page.Actions.AddButton("Create nodes", AppButton.Kind.Main, MainClicked);
 
             ShowReading(false, default);
@@ -501,13 +502,13 @@ namespace SkySpaceAgency.AppUI
             if (OrbitPlanRun.Active && node != null)
             {
                 MainButton.Text = node.isRunning ? "Stop" : "Start";
-                MainButton.tooltip = node.isRunning ? "Stop the Node pilot (the plan stays: Start goes on)."
-                    : "Fly the plan's node with the Node pilot; each next node is made after the burn.";
+                MainButton.SetTip(node.isRunning ? "Stop the Node pilot (the plan stays: Start goes on)."
+                    : "Fly the plan's node with the Node pilot; each next node is made after the burn.");
             }
             else
             {
                 MainButton.Text = "Create nodes";
-                MainButton.tooltip = "Create the node of the plan's first step (the classic \"Create maneuvers\").";
+                MainButton.SetTip("Create the node of the plan's first step (the classic \"Create maneuvers\").");
             }
             MainButton.SetEnabled(Context.InGame);
             PlanButton.SetEnabled(Context.InGame);

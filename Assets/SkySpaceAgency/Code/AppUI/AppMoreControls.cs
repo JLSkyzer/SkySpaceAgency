@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using SkySpaceAgency.AppUI.Localisation;
 
 namespace SkySpaceAgency.AppUI
 {
     // Controls the migrated tabs need beyond the foundations (plan 2026-11-19-new-ui-tab-migration).
 
     /// <summary>A labelled drop-down list (DropdownField restyled to the mockups' field box).</summary>
-    public class AppDropdown : VisualElement
+    public class AppDropdown : VisualElement, ILocalized
     {
         public DropdownField Input { get; }
         public event Action<int> changed;
@@ -19,6 +20,8 @@ namespace SkySpaceAgency.AppUI
             if (!string.IsNullOrEmpty(label)) Add(Ui.Label(label, "ssa-field__label"));
             Input = new DropdownField(choices ?? new List<string>(), Mathf.Clamp(index, -1, (choices?.Count ?? 0) - 1));
             Input.AddToClassList("ssa-dropdown__input");
+            // The choices and the value stay English; only what is drawn is translated.
+            Relocalise();
             Input.RegisterValueChangedCallback(_ => changed?.Invoke(Input.index));
             Add(Input);
             // The mockups' chevron, drawn over the theme's arrow (hidden in SsaApp.uss).
@@ -42,6 +45,13 @@ namespace SkySpaceAgency.AppUI
             Input.Q(className: "unity-base-field__input")?.Add(chevron);
         }
 
+        public void Relocalise()
+        {
+            // A new delegate each time: the setter is what redraws the chosen value.
+            Input.formatSelectedValueCallback = s => Loc.Tr(s);
+            Input.formatListItemCallback = s => Loc.Tr(s);
+        }
+
         public int Index => Input.index;
         public string Value => Input.value;
 
@@ -60,8 +70,10 @@ namespace SkySpaceAgency.AppUI
     }
 
     /// <summary>A labelled text field (for settings kept as text, such as an optional height).</summary>
-    public class AppTextField : VisualElement
+    public class AppTextField : VisualElement, ILocalized
     {
+        readonly string _placeholder;
+
         public TextField Input { get; }
 
         public AppTextField(string label, string value, string placeholder = null)
@@ -71,8 +83,14 @@ namespace SkySpaceAgency.AppUI
             if (!string.IsNullOrEmpty(label)) Add(Ui.Label(label, "ssa-field__label"));
             Input = new TextField { value = value ?? "" };
             Input.AddToClassList("ssa-field__input");
-            if (!string.IsNullOrEmpty(placeholder)) Input.textEdition.placeholder = placeholder;
+            _placeholder = placeholder;
+            Relocalise();
             Add(Input);
+        }
+
+        public void Relocalise()
+        {
+            if (!string.IsNullOrEmpty(_placeholder)) Input.textEdition.placeholder = Loc.Tr(_placeholder);
         }
     }
 
@@ -159,7 +177,7 @@ namespace SkySpaceAgency.AppUI
     }
 
     /// <summary>A muted wrapping paragraph (notes under a control, warnings in plain words).</summary>
-    public class AppNote : Label
+    public class AppNote : Localised.Label
     {
         public AppNote(string text = "") : base(text)
         {
