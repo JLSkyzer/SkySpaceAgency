@@ -571,7 +571,8 @@ namespace SkySpaceAgency.Lift
             LiftReturnCut cut = return_cut;
             if (cut != null)
             {
-                cut.Tick(current_vessel, status == LiftStatus.Ascent);
+                cut.Tick(current_vessel, status == LiftStatus.Ascent,
+                    status == LiftStatus.Coasting || status == LiftStatus.Adjust || status == LiftStatus.Circularize);
                 if (cut.Finished)
                 {
                     return_final = cut.Snapshot();
@@ -580,6 +581,12 @@ namespace SkySpaceAgency.Lift
             }
 
             var subpilot = current_subpilot;
+            // R3.3: after the ascent burn, Lift's next step waits for the separation so that no burn spends the booster's reserve.
+            if (cut != null && cut.HoldsPilot && status != LiftStatus.Ascent)
+            {
+                if (cut.HoldsThrottle) current_vessel.SetThrottle(0);
+                subpilot = null;
+            }
             if (subpilot != null)
             {
                 LiftStatus before = status;

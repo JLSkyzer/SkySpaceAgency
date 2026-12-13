@@ -55,6 +55,9 @@ namespace SkySpaceAgency.Return.Plan
         public double DynamicPressureKpa;
         /// <summary>The rate at which the slack changes (m/s per s, negative when it falls); NaN = the trigger estimates it from the ticks.</summary>
         public double SlackRateMpsPerS;
+        /// <summary>The ascent burn is over with the booster still attached: any further burn would spend its return reserve, so the
+        /// cut no longer waits for the margin to fall (the other gates still hold).</summary>
+        public bool AscentEnded;
     }
 
     public readonly struct TriggerDecision
@@ -194,7 +197,7 @@ namespace SkySpaceAgency.Return.Plan
             prevTime = now;
             double lead = IsBad(rate) ? 0 : Math.Min(p.MaxLeadMps, p.LeadSeconds * Math.Max(0, -rate));
 
-            bool condition = slack <= lead;
+            bool condition = input.AscentEnded || slack <= lead;
             if (!condition)
             {
                 held = 0;
@@ -213,6 +216,12 @@ namespace SkySpaceAgency.Return.Plan
 
             held++;
             bool alreadyPast = slack < -lead;
+            if (input.AscentEnded && slack > lead)
+            {
+                if (held >= p.DebounceTicks)
+                    return Die(TriggerAction.Cut, string.Format(Inv, "the ascent burn is over with {0:0} m/s to spare: separating before the next burn spends the booster's reserve", slack), slack, lead, false);
+                return Wait(string.Format(Inv, "the ascent burn is over: confirming {0}/{1}", held, p.DebounceTicks), slack, lead);
+            }
             if (alreadyPast || held >= p.DebounceTicks)
                 return Die(TriggerAction.Cut, string.Format(Inv, "slack {0:0} m/s <= lead {1:0} m/s{2}", slack, lead,
                     alreadyPast ? " (already past it by more than the lead: no debounce)" : " for " + held + " ticks"), slack, lead, slack < 0);

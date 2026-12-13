@@ -142,12 +142,12 @@ public class LiftReturnUiModelTests
     public void TheBoosterStage_SaysProposedOrChosen()
     {
         var r = Plan();
-        Assert.AreEqual("stage 2 (proposed)", RowValue(Pre(r), "Booster stage"));
+        Assert.AreEqual("stage 2 (proposed)", RowValue(Pre(r), "Separates at"));
         r.Pick.Kind = BoosterPickKind.Chosen;
-        Assert.AreEqual("stage 2 (chosen)", RowValue(Pre(r), "Booster stage"));
+        Assert.AreEqual("stage 2 (chosen)", RowValue(Pre(r), "Separates at"));
         r.Pick.Kind = BoosterPickKind.None;
         r.Pick.Stage = -1;
-        Assert.AreEqual("none", RowValue(Pre(r), "Booster stage"));
+        Assert.AreEqual("none", RowValue(Pre(r), "Separates at"));
     }
 
     [Test]

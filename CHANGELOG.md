@@ -2,6 +2,10 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### "Plan the return": the booster now leaves when the ascent burn ends early (2026-12-13; not yet checked in game)
+
+- Seen in the first flight: a high thrust-to-weight rocket reached the target apoapsis before the booster was down to its return reserve; the watch stopped with the ascent phase and no separation happened. Now, when the ascent burn is over with the booster still attached, the booster separates at once (the altitude, dynamic-pressure and staging guards still hold) and Lift waits a few seconds so no later burn spends the booster's fuel. The pre-flight block says **Separates at stage N** and how many parts leave, and that its times are estimates (Gravity Turn model).
+
 ### Return pilot and "Plan the return" (2026-12-12, not yet flown; not yet checked in game)
 
 - **Return pilot** (Return tab, R2; spec `docs/superpowers/specs/2026-12-11-return-pilot-design.md`, in-game list section 33): with a return point chosen and a booster already separated, **Return** checks the start (refusals with numbers), waits for a safe clearance from the upper stage, flips, flies the boostback and hands the entry and the landing to the Land pilot. The throttle never rises while the safety gate (fresh clearance read, widened plume cone, engines pointing as planned) is shut; **Abort** stops every phase. The tab is live: a marker moves along the return path, the Booster box and the budget tiles show real values (entry and landing Δv are placeholders, said so). No relay without an atmosphere: the booster is left retrograde with the throttle at zero.

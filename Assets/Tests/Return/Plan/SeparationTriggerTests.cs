@@ -16,7 +16,7 @@ public class SeparationTriggerTests
         public readonly SeparationTrigger Trigger;
         public double Time = 100, Dt = 0.25;
         public double SinceLiftoff = 60, Altitude = 20000, Q = 3;
-        public bool ReadOk = true;
+        public bool ReadOk = true, AscentEnded;
 
         public Run(SeparationTriggerParams p = null) { Trigger = new SeparationTrigger(p); }
 
@@ -27,9 +27,38 @@ public class SeparationTriggerTests
             return Trigger.Update(new TriggerInput
             {
                 TimeS = Time, ReadOk = ReadOk, Plan = plan, SecondsSinceLiftoff = SinceLiftoff, AltitudeM = Altitude,
-                DynamicPressureKpa = Q, SlackRateMpsPerS = rate,
+                DynamicPressureKpa = Q, SlackRateMpsPerS = rate, AscentEnded = AscentEnded,
             });
         }
+    }
+
+    // A high thrust-to-weight rocket reaches the target apoapsis long before the margin runs out (seen in game, 2026-12-13).
+    [Test]
+    public void WhenTheAscentBurnIsOver_ItCutsAfterTheDebounce_WithPlentyOfSlack()
+    {
+        var run = new Run();
+        run.AscentEnded = true;
+        Assert.AreEqual(TriggerAction.Wait, run.Tick(Plan(744)).Action);
+        Assert.AreEqual(TriggerAction.Wait, run.Tick(Plan(744)).Action);
+        var d = run.Tick(Plan(744));
+        Assert.AreEqual(TriggerAction.Cut, d.Action, d.Reason);
+        Assert.IsFalse(d.Late);
+        StringAssert.Contains("the ascent burn is over", d.Reason);
+    }
+
+    [Test]
+    public void WhenTheAscentBurnIsOver_TheGatesStillHold()
+    {
+        var run = new Run { Altitude = 500 };
+        run.AscentEnded = true;
+        for (int i = 0; i < 10; i++) Assert.AreEqual(TriggerAction.Wait, run.Tick(Plan(744)).Action);
+        run.Altitude = 20000;
+        run.Q = 20;
+        for (int i = 0; i < 10; i++) Assert.AreEqual(TriggerAction.Wait, run.Tick(Plan(744)).Action);
+        run.Q = 3;
+        TriggerDecision d = default;
+        for (int i = 0; i < 4 && d.Action != TriggerAction.Cut; i++) d = run.Tick(Plan(744));
+        Assert.AreEqual(TriggerAction.Cut, d.Action, d.Reason);
     }
 
     [Test]

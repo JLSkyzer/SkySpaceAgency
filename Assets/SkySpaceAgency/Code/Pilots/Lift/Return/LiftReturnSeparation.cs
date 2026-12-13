@@ -87,6 +87,8 @@ namespace SkySpaceAgency.Lift
         public bool FireNextStageOnce = true;
         /// <summary>The whole sequence, from the cut to its end, never takes longer than this (s).</summary>
         public double MaxSequenceS = 25.0;
+        /// <summary>After the ascent burn ends while armed, Lift's own next step waits at most this long for the separation decision (s).</summary>
+        public double AscentEndHoldS = 3.0;
         /// <summary>This many ticks in a row with a clock that is not a number fail a running sequence.</summary>
         public int MaxBadClockTicks = 120;
 
@@ -185,6 +187,23 @@ namespace SkySpaceAgency.Lift
 
         /// <summary>The game's auto-staging stands down while true: from the cut until the upper stack is settled.</summary>
         public bool StandsDownAutoStaging => phase != SeparationPhase.Armed && phase != SeparationPhase.Ended;
+
+        double ascentEndT = double.NaN;
+
+        /// <summary>The ascent burn is over (told by <see cref="NoteAscentEnded"/>): the cut is now due.</summary>
+        public bool AscentEnded => !double.IsNaN(ascentEndT);
+
+        /// <summary>Called on every tick after the ascent burn, so no later burn starts before the separation is decided.</summary>
+        public void NoteAscentEnded(double timeS)
+        {
+            if (IsBad(timeS) || phase != SeparationPhase.Armed) return;
+            if (double.IsNaN(ascentEndT)) ascentEndT = timeS;
+            clock = timeS;
+        }
+
+        /// <summary>Lift's subpilot waits while true: the sequence runs, or the ascent has just ended and the decision is due.</summary>
+        public bool HoldsPilot => StandsDownAutoStaging
+            || (phase == SeparationPhase.Armed && AscentEnded && clock - ascentEndT < p.AscentEndHoldS);
 
         /// <summary>A vessel change right now is the split of our own activation: the run goes on (the glue also checks the kept parts).</summary>
         public bool CanSurviveVesselChange => phase == SeparationPhase.Verifying || phase == SeparationPhase.WaitingUpper || phase == SeparationPhase.LightingUpper;
@@ -307,6 +326,7 @@ namespace SkySpaceAgency.Lift
                 AltitudeM = input.AltitudeM,
                 DynamicPressureKpa = input.DynamicPressureKpa,
                 SlackRateMpsPerS = double.NaN,
+                AscentEnded = AscentEnded,
             };
             TriggerDecision d = trigger.Update(tin);
 

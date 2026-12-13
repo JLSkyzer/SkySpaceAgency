@@ -154,7 +154,7 @@ namespace SkySpaceAgency.Lift
         // ------------------------------------------------------------------------------------------------------------------ per tick
 
         /// <summary>One tick, before the subpilot's update. Never throws; whatever goes wrong ends the sequence (the throttle hold with it).</summary>
-        internal void Tick(KSPVessel kv, bool inAscent)
+        internal void Tick(KSPVessel kv, bool inAscent, bool ascentOver)
         {
             if (machine.IsEnded)
             {
@@ -163,9 +163,9 @@ namespace SkySpaceAgency.Lift
             }
             try
             {
-                if (!inAscent)
+                if (!inAscent && !ascentOver)
                 {
-                    // On the pad of a transfer goal the plan simply waits; once it has acted, leaving the ascent ends it.
+                    // On the pad of a transfer goal the plan simply waits; once it has acted, leaving the flight ends it.
                     if (machine.Phase != SeparationPhase.Armed) machine.Abort("Lift left the ascent");
                     return;
                 }
@@ -177,6 +177,14 @@ namespace SkySpaceAgency.Lift
                 }
                 double ut = Now();
                 if (double.IsNaN(liftoffUT) && !vessel.LandedOrSplashed) liftoffUT = ut;
+                // The target apoapsis can be reached long before the margin runs out (a high thrust-to-weight rocket): the booster
+                // must leave now, before the coast ends in a burn with its fuel.
+                if (ascentOver && !double.IsNaN(liftoffUT))
+                {
+                    if (!machine.AscentEnded && machine.Phase == SeparationPhase.Armed)
+                        log?.Invoke(string.Format(Inv, "return: the ascent burn is over at T+{0:0.0} s with the booster attached: deciding the separation now", ut - liftoffUT));
+                    machine.NoteAscentEnded(ut);
+                }
                 if (!machine.NeedsFacts(ut)) return;
 
                 var timer = Stopwatch.StartNew();
@@ -209,6 +217,9 @@ namespace SkySpaceAgency.Lift
                 machine.Abort("an exception stopped the sequence (" + e.GetType().Name + ": " + e.Message + ")");
             }
         }
+
+        /// <summary>Lift's subpilot waits while true (see <see cref="LiftReturnSeparation.HoldsPilot"/>).</summary>
+        internal bool HoldsPilot => machine.HoldsPilot;
 
         /// <summary>Lift stopped or was reset for another reason: the sequence ends, which releases the throttle hold at once.</summary>
         internal void Abort(string reason) => machine.Abort(reason);

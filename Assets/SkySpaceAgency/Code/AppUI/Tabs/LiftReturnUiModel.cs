@@ -109,7 +109,7 @@ namespace SkySpaceAgency.AppUI
         public static readonly string[] ChoiceLabels = { "Recover", "Lower goal", "Expend" };
 
         public const string PlaceholderNote =
-            "* Placeholders shared with the Return pilot, not computed: no entry burn (Land's heat guard decides) and Land's boost-back reserve for the landing. The ascent is predicted without air drag.";
+            "* Placeholders shared with the Return pilot, not computed: no entry burn (Land's heat guard decides) and Land's boost-back reserve for the landing. The ascent is predicted without air drag, with the Gravity Turn profile: the times are estimates, the real cut is decided in flight from the fuel left.";
 
         public const string NothingCheckedText = "Not checked yet. Check the plan before the launch, or Start does it.";
         public const string StaleText = "The settings changed since this check: check the plan again.";
@@ -222,8 +222,15 @@ namespace SkySpaceAgency.AppUI
 
             // The booster, the expected separation, the budget at that moment, the upper stack.
             if (r.Pick != null)
-                p.Rows.Add(new ReturnRow("Booster stage", r.Pick.HasStage
+            {
+                // The number is the activation that separates (it often lights the upper stage too), not the stage the booster burns in:
+                // the part count says which piece leaves.
+                p.Rows.Add(new ReturnRow("Separates at", r.Pick.HasStage
                     ? "stage " + r.Pick.Stage.ToString(Inv) + (r.Pick.Confirmed ? " (chosen)" : " (proposed)") : "none"));
+                int dropped = r.Booster != null ? r.Booster.Candidate.DroppedPartCount : 0;
+                if (r.Pick.HasStage && dropped > 0)
+                    p.Rows.Add(new ReturnRow("Booster", dropped.ToString(Inv) + (dropped == 1 ? " part leaves" : " parts leave")));
+            }
             if (pred != null && pred.Outcome != PredictionOutcome.NoData)
                 p.Rows.Add(new ReturnRow("Expected separation", cut ?? Dash));
             if (computed)

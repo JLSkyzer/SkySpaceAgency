@@ -838,7 +838,7 @@ namespace SkySpaceAgency.AppUI
                 "Spare delta-v kept on top of boostback + entry + landing, in percent (default 15). A bigger margin cuts the booster earlier and leaves the upper stage less. The Return pilot checks again at its own Start, with 10 %");
             g.Add(_returnMargin);
 
-            _returnStage = Tip(new AppDropdown("Booster stage", new List<string> { "Auto" }, 0),
+            _returnStage = Tip(new AppDropdown("Separate at", new List<string> { "Auto" }, 0),
                 "The stage that separates the booster. Auto: the plan proposes the lowest one that drops an engine, keeps your control part and burns out inside the atmosphere. The list is the stage list of the last check, or else the vessel's stages");
             AppBind.Record(s.plan_return_stage.key);
             _returnStage.changed += i => { if (i >= 0 && i < _stageValues.Count) s.plan_return_stage.V = _stageValues[i]; };

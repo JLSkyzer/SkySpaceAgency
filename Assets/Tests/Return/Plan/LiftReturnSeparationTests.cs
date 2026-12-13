@@ -99,6 +99,37 @@ public class LiftReturnSeparationTests
     // ---------------------------------------------------------------------------------------------------------------- the normal run
 
     [Test]
+    public void TheAscentBurnEndingEarly_HoldsThePilotAndCutsWithSlackLeft()
+    {
+        var f = new Flight();
+        f.Steps(4);
+        Assert.IsFalse(f.M.HoldsPilot, "armed during the ascent: Lift flies as always");
+        for (int i = 0; i < 12 && f.M.Phase == SeparationPhase.Armed; i++)
+        {
+            f.M.NoteAscentEnded(f.T);
+            Assert.IsTrue(f.M.HoldsPilot, "no later burn before the decision");
+            f.Step();
+        }
+        Assert.AreEqual(SeparationPhase.Cutting, f.M.Phase, string.Join(" | ", f.Log));
+        Assert.IsTrue(f.M.HoldsPilot);
+    }
+
+    [Test]
+    public void TheAscentEndHold_IsBounded_WhenTheCutCannotBeMade()
+    {
+        var f = new Flight();
+        f.PlanNow = null;
+        f.M.NoteAscentEnded(f.T);
+        for (int i = 0; i < 20; i++)
+        {
+            f.M.NoteAscentEnded(f.T);
+            f.Step();
+        }
+        Assert.AreEqual(SeparationPhase.Armed, f.M.Phase);
+        Assert.IsFalse(f.M.HoldsPilot, "a few seconds at most, then Lift goes on");
+    }
+
+    [Test]
     public void ANormalRun_CutsQuietsFiresOnceSeesTheSplitHandsBackAndLightsTheUpperStackOnce()
     {
         var f = new Flight();
