@@ -2,9 +2,18 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### Return tab: "Turn on impact prediction" (2026-12-13; not yet checked in game)
+
+- When Redux's impact prediction is off in the map or in flight view, the Return tab now says so and offers a button that turns it on (both views; the assumed attitude is only changed when it cannot work). No more hunting in the game's settings.
+
+### "Plan the return": the forecast flies your ascent profile, and you choose the booster by name (2026-12-13; not yet checked in game)
+
+- **The pre-launch forecast now flies the selected ascent profile.** It always predicted a Gravity Turn, even with the default Guided profile, so the expected separation could be far too late. With Guided it uses the same pitch and throttle rules as the pilot (pitch points, max throttle; no air drag, roll or heading). The expected separation is now the earlier of "the booster is down to its return reserve" and "the ascent burn ends" (then at the first moment the altitude and dynamic-pressure guards allow).
+- **"Separate at" is now "Booster to recover"**: the entries are named like the stage list on the right (for example **S1 · stage 3 · drops 14 parts**), only separations that can be a booster are listed, and the list is filled from the rocket before any check. A saved choice that is not a booster says so and asks for Auto. The pre-flight rows read **Booster** and **Separated by** (the stage whose firing separates it).
+
 ### "Plan the return": the booster now leaves when the ascent burn ends early (2026-12-13; not yet checked in game)
 
-- Seen in the first flight: a high thrust-to-weight rocket reached the target apoapsis before the booster was down to its return reserve; the watch stopped with the ascent phase and no separation happened. Now, when the ascent burn is over with the booster still attached, the booster separates at once (the altitude, dynamic-pressure and staging guards still hold) and Lift waits a few seconds so no later burn spends the booster's fuel. The pre-flight block says **Separates at stage N** and how many parts leave, and that its times are estimates (Gravity Turn model).
+- Seen in the first flight: a high thrust-to-weight rocket reached the target apoapsis before the booster was down to its return reserve; the watch stopped with the ascent phase and no separation happened. Now, when the ascent burn is over with the booster still attached, the booster separates at once (the altitude, dynamic-pressure and staging guards still hold) and Lift waits a few seconds so no later burn spends the booster's fuel. The pre-flight block names the separation and how many parts leave, and says its times are estimates.
 
 ### Return pilot and "Plan the return" (2026-12-12, not yet flown; not yet checked in game)
 

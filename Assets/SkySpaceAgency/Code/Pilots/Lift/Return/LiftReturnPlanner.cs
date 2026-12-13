@@ -68,6 +68,20 @@ namespace SkySpaceAgency.Lift
         public bool Possible => Refusal == null;
     }
 
+    /// <summary>A separation as the tab lists it before any check: the candidate and the booster's name.</summary>
+    public readonly struct BoosterOption
+    {
+        public readonly BoosterStageCandidate Candidate;
+        public readonly int SNumber, NameStage, Parts;
+        public BoosterOption(BoosterStageCandidate candidate, int sNumber, int nameStage, int parts)
+        {
+            Candidate = candidate; SNumber = sNumber; NameStage = nameStage; Parts = parts;
+        }
+        /// <summary>The number stored in lift.plan_return_stage: the stage whose firing separates it.</summary>
+        public int Activation => Candidate.Stage;
+        public bool Possible => BoosterStagePick.HardRefusal(Candidate) == null;
+    }
+
     /// <summary>What the plan found; read-only for the tab (R3.4) and the separation (R3.3). Never null fields except where stated.</summary>
     public sealed class LiftReturnPlanResult
     {
@@ -87,6 +101,8 @@ namespace SkySpaceAgency.Lift
         /// <summary>Δv of the whole ascent to the goal, with no early cut (m/s), and what remains after the expected cut; NaN when not flown.</summary>
         public double AscentDvMps = double.NaN, DvAfterCutMps = double.NaN;
         public float MaxQKpa;
+        /// <summary>The ascent profile the forecast flew.</summary>
+        public AscentProfile Profile = AscentProfile.GravityTurn;
         /// <summary>Seconds after liftoff of the expected separation, NaN when there is none.</summary>
         public double ExpectedSeparationS => Prediction != null && Prediction.Found ? Prediction.CutTimeS : double.NaN;
         /// <summary>The goal the plan recommends when the upper stack falls short, or null.</summary>
@@ -132,6 +148,7 @@ namespace SkySpaceAgency.Lift
                 return;
             }
             LiftReturnParams p = input.Params ?? new LiftReturnParams();
+            result.Profile = input.Predictor.Guided != null ? AscentProfile.Guided : AscentProfile.GravityTurn;
             result.Notes.AddRange(input.Notes);
 
             // 1. the ascent, flown once without a cut and sampled.
@@ -153,6 +170,8 @@ namespace SkySpaceAgency.Lift
                 {
                     int index = LiftReturnMapping.PredictorIndex(input.Readings, c.BurnReadoutStage);
                     if (LiftReturnMapping.Burnout(flight, index, out double alt, out _)) cand.BurnoutAltitudeM = alt;
+                    // Still burning when the ascent burn ends: it stops (and leaves) there.
+                    else if (index == ascent.end.stage_index) cand.BurnoutAltitudeM = ascent.end.altitude;
                 }
                 candidates.Add(cand);
             }
@@ -191,6 +210,7 @@ namespace SkySpaceAgency.Lift
             }
             if (stop != null)
             {
+                if (result.Pick.Kind == BoosterPickKind.Refused) stop += " (choose Auto in \"Booster to recover\")";
                 result.Verdict = ReturnPlanVerdict.NotChecked(stop);
                 Finish(result, input);
                 return;
@@ -204,6 +224,28 @@ namespace SkySpaceAgency.Lift
             if (double.IsNaN(planParams.SurfaceGravity) && input.BodyRadiusM > 0)
                 planParams = Copy(planParams, input.Mu / (input.BodyRadiusM * input.BodyRadiusM));
             SeparationPrediction prediction = ReturnPlanner.PredictSeparation(samples, model, input.Place, input.Solver, planParams, p.LeadSeconds);
+
+            // The earlier of "the margin runs out" (above) and "the ascent burn ends with the booster attached": the trigger separates
+            // at the end of the burn too, at the first moment its gates allow.
+            List<AscentPredictor.FlySample> toCut = flight;
+            if (ascent.end.stage_index <= result.PredictorIndex
+                && (prediction.Outcome == PredictionOutcome.KeepsSpare || (prediction.Found && prediction.CutTimeS > ascent.ascent_end_s)))
+            {
+                var gates = new SeparationTriggerParams();
+                if (input.Predictor.Coast(ascent.end, p.DragFactor, gates.MinCutSeconds, gates.MinCutAltitudeM, gates.CutMaxQKpa, out AscentPredictor.FlySample at))
+                {
+                    toCut = new List<AscentPredictor.FlySample>(flight) { ascent.end };
+                    if (at.t > ascent.end.t) toCut.Add(at);
+                    List<AscentSample> all = LiftReturnMapping.BuildSamples(toCut, result.PredictorIndex, propellant0, input.UT0, input.Up0,
+                        input.Downrange, input.SpinAxis, input.SpinRate, toCut.Count);
+                    SeparationPrediction atEnd = ReturnPlanner.AtAscentEnd(all.Count > 0 ? all[all.Count - 1] : null, model, input.Place, input.Solver, planParams);
+                    atEnd.SamplesUsed = prediction.SamplesUsed;
+                    atEnd.SamplesSkipped = prediction.SamplesSkipped;
+                    prediction = atEnd;
+                }
+                else
+                    result.Notes.Add("the ascent burn ends before the margin runs out, but no moment to separate was found after it");
+            }
             result.Prediction = prediction;
 
             // 6. the upper stack after that cut.
@@ -213,15 +255,13 @@ namespace SkySpaceAgency.Lift
                 if (!prediction.Found && LiftReturnMapping.Burnout(flight, result.PredictorIndex, out _, out double burnoutTime)) cutTime = burnoutTime;
                 if (!double.IsNaN(cutTime))
                 {
-                    AscentPredictor.Result cut = input.Predictor.Fly(input.KickDeg, input.HoldS, p.DragFactor, null,
-                        new AscentPredictor.CutOptions { at_time_s = cutTime, booster_stage_index = result.PredictorIndex });
-                    if (cut.ok && cut.cut_done)
+                    if (DvAfterSeparation(input.Predictor, input, p, cutTime, result.PredictorIndex, out double after))
                     {
-                        result.DvAfterCutMps = cut.delta_v_after_cut;
+                        result.DvAfterCutMps = after;
                         List<StageDv> upper = LiftReturnMapping.UpperStages(input.AllStages, result.Pick.Stage);
                         if (input.AllStages != null && upper.Count > 0)
-                            result.Upper = UpperStageCheck.Check(upper, cut.delta_v_after_cut, p.UpperReserveMps,
-                                LiftReturnMapping.CutState(flight, cutTime, input.Mu, input.BodyRadiusM));
+                            result.Upper = UpperStageCheck.Check(upper, after, p.UpperReserveMps,
+                                LiftReturnMapping.CutState(toCut, cutTime, input.Mu, input.BodyRadiusM));
                         else
                             result.Notes.Add("the upper stack's Δv could not be read, so it was not checked");
                     }
@@ -237,6 +277,21 @@ namespace SkySpaceAgency.Lift
                 result.Fallback = Fallback(input, result, prediction.CutTimeS, p);
 
             Finish(result, input);
+        }
+
+        // What the stages that stay must still spend when the booster leaves at cutTime: the rest of the ascent flown with the early
+        // drop, or, when the ascent burn ends first, the circularization alone. False when that flight cannot be flown.
+        static bool DvAfterSeparation(AscentPredictor predictor, LiftReturnInput input, LiftReturnParams p, double cutTime, int boosterIndex,
+            out double dv)
+        {
+            dv = double.NaN;
+            AscentPredictor.Result r = predictor.Fly(input.KickDeg, input.HoldS, p.DragFactor, null,
+                new AscentPredictor.CutOptions { at_time_s = cutTime, booster_stage_index = boosterIndex });
+            if (!r.ok) return false;
+            if (r.cut_done) dv = r.delta_v_after_cut;
+            else if (r.end.stage_index <= boosterIndex) dv = r.circularize_dv;
+            else return false;
+            return true;
         }
 
         // Predicted against measured: the Δv the booster's stage gives the stack by the model made from the parts (Isp g ln(m0 / (m0 - propellant)))
@@ -274,13 +329,11 @@ namespace SkySpaceAgency.Lift
             {
                 AscentPredictor predictor = input.PredictorForTarget(altitude / 1000.0);
                 if (predictor == null) continue;
-                AscentPredictor.Result r = predictor.Fly(input.KickDeg, input.HoldS, p.DragFactor, null,
-                    new AscentPredictor.CutOptions { at_time_s = cutTime, booster_stage_index = result.PredictorIndex });
-                if (!r.ok || !r.cut_done) continue;
+                if (!DvAfterSeparation(predictor, input, p, cutTime, result.PredictorIndex, out double needed)) continue;
                 candidates.Add(new GoalSpec
                 {
                     Id = "orbit:" + (altitude / 1000.0).ToString("0.#", Inv), BodyName = input.BodyName, BodyRadiusM = input.BodyRadiusM,
-                    OrbitAltitudeM = altitude, NeededDvMps = r.delta_v_after_cut, IsHomeBody = true,
+                    OrbitAltitudeM = altitude, NeededDvMps = needed, IsHomeBody = true,
                     Label = string.Format(Inv, "{0} orbit at {1:0.#} km", input.BodyName, altitude / 1000.0),
                 });
             }
@@ -292,12 +345,15 @@ namespace SkySpaceAgency.Lift
         {
             ReturnPlanVerdict v = r.Verdict;
             string stage = r.Pick.HasStage ? string.Format(Inv, "stage {0}{1}", r.Pick.Stage, r.Pick.Confirmed ? "" : " (proposed)") : "no booster stage";
+            if (r.Pick.HasStage && r.Booster != null && r.Booster.NameStage != int.MinValue)
+                stage += ", booster " + LiftStageNames.Name(r.Booster.SNumber, r.Booster.NameStage) + " (" + r.Booster.ShownPartCount + " part(s))";
             r.Lines.Add("return plan: " + v.Kind + " - " + stage + ", " + v.Text);
             if (r.Booster != null && r.Booster.Model != null)
                 r.Lines.Add("return plan: " + (r.Booster.Model.IsValid ? r.Booster.Model.ToString() : "booster not valid: " + r.Booster.Model.Problem));
+            r.Lines.Add("return plan: ascent forecast flown with the " + (r.Profile == AscentProfile.Guided ? "Guided" : "Gravity Turn") + " profile");
             if (r.Prediction != null && r.Prediction.Outcome != PredictionOutcome.NoData)
                 r.Lines.Add(string.Format(Inv, "return plan: expected separation {0}, plan at the cut: {1}",
-                    r.Prediction.Found ? string.Format(Inv, "{0:0.0} s after liftoff", r.Prediction.CutTimeS) : r.Prediction.Outcome.ToString(),
+                    r.Prediction.Found ? string.Format(Inv, "{0:0.0} s after liftoff{1}", r.Prediction.CutTimeS, r.Prediction.AtAscentEnd ? " (the ascent burn ends)" : "") : r.Prediction.Outcome.ToString(),
                     r.Prediction.AtCut == null ? "n/a" : ReturnPlanner.Describe(r.Prediction.AtCut)));
             else if (r.Prediction != null)
                 r.Lines.Add("return plan: no separation prediction (" + r.Prediction.Reason + ")");

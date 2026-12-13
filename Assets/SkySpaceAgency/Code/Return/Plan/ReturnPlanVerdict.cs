@@ -104,12 +104,19 @@ namespace SkySpaceAgency.Return.Plan
                     foreach (var refusal in prediction.AtCut.Budget.Refusals)
                         if (refusal.Kind != ReturnRefusalKind.DeltaV)
                             return Make(verdict, ReturnPlanVerdictKind.NotRecoverable, refusal.Text, "The booster cannot come back: " + refusal.Text + ".");
+                    // At the end of the ascent burn the cut is not timed by the margin, so a short booster is possible there.
+                    if (prediction.AtAscentEnd && prediction.AtCut.SlackDv < 0)
+                    {
+                        string short_ = string.Format(Inv, "it is short by {0:0} m/s when the ascent burn ends", -prediction.AtCut.SlackDv);
+                        return Make(verdict, ReturnPlanVerdictKind.NotRecoverable, short_, "The booster cannot come back: " + short_ + ".");
+                    }
                     break;
             }
 
             string where = prediction.Outcome == PredictionOutcome.Found
-                ? string.Format(Inv, "The booster is cut about {0:0} s after liftoff (it then holds {1:0} m/s and needs {2:0} m/s).",
-                    prediction.CutTimeS, prediction.AtCut.AvailableDv, prediction.AtCut.NeededDv)
+                ? string.Format(Inv, "The booster is cut about {0:0} s after liftoff{3} (it then holds {1:0} m/s and needs {2:0} m/s).",
+                    prediction.CutTimeS, prediction.AtCut.AvailableDv, prediction.AtCut.NeededDv,
+                    prediction.AtAscentEnd ? ", when the ascent burn ends" : "")
                 : "The booster keeps spare Δv over the whole predicted ascent.";
 
             if (upper == null)

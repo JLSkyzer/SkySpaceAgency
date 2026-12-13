@@ -54,6 +54,14 @@ namespace SkySpaceAgency.Lift
         public bool MayStage;
         public string MayStageReason = "";
         public string Note = "";
+        /// <summary>The stage the booster is named by (LiftStageNames.BoosterStage, int.MinValue when unknown) and its S number on the
+        /// Lift tab's stage list (0 when not listed).</summary>
+        public int NameStage = int.MinValue;
+        public int SNumber;
+        /// <summary>Parts that leave at this separation and have not left at an earlier one (0 when unknown).</summary>
+        public int OwnPartCount;
+        /// <summary>The parts that leave with it, as shown.</summary>
+        public int ShownPartCount => OwnPartCount > 0 ? OwnPartCount : Candidate.DroppedPartCount;
     }
 
     public static class LiftReturnMapping

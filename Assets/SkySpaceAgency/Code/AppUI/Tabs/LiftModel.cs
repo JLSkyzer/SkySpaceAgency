@@ -13,14 +13,8 @@ namespace SkySpaceAgency.AppUI
     public static class LiftProfileModel
     {
         /// <summary>The classic LiftAscentPath.compute_elevation, from altitudes in km (degrees above the horizon).</summary>
-        public static float Elevation(float altKm, float startKm, float midKm, float endKm)
-        {
-            if (altKm < startKm)
-                return 90;
-            if (altKm < midKm)
-                return Mathf.Lerp(90, 45, Mathf.InverseLerp(startKm, midKm, altKm));
-            return Mathf.Lerp(45, 1, Mathf.InverseLerp(midKm, endKm, altKm));
-        }
+        public static float Elevation(float altKm, float startKm, float midKm, float endKm) =>
+            GuidedAscentRules.Elevation(altKm, startKm, midKm, endKm);
 
         /// <summary>
         /// The Guided curve, as the classic graph draws it: steps of target/100 km along the pitch the

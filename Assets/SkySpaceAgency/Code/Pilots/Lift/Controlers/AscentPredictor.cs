@@ -110,6 +110,11 @@ namespace SkySpaceAgency.Lift
             public double cut_time_s;           // since the start of the flight
             public double delta_v_at_cut;       // delta_v spent up to the cut
             public double delta_v_after_cut;    // delta_v - delta_v_at_cut: what the stages that stay spend after it, circularizing included
+            // The end of the ascent burn (set with ok): when the apoapsis reached the target, the state then (its stage_index counts a
+            // stage that ran dry on the last step as gone), and the circularization still to fly.
+            public double ascent_end_s;
+            public FlySample end;
+            public double circularize_dv;
         }
 
         // R3.1 hook (additive, off by default): drop one stage early. The stage at stage_index in this predictor's list of burning
@@ -137,6 +142,10 @@ namespace SkySpaceAgency.Lift
         readonly Start start;
         readonly float target_km, end_error_km;
         double thrust_scale = 1;
+        // The Guided profile to fly instead of the gravity turn (null: the gravity turn of the template).
+        readonly GuidedProfile guided;
+        // The pilot blends its apoapsis rate by PilotRateBlend once a frame: over one step of the prediction, at 60 frames a second.
+        static readonly float StepRateBlend = (float)(1 - Math.Pow(1 - GuidedAscentRules.PilotRateBlend, 60 * StepS));
 
         int next_candidate = 0;
         double best_score = double.PositiveInfinity;
@@ -149,8 +158,12 @@ namespace SkySpaceAgency.Lift
         public string failure { get; private set; }
         public int stage_count => stages.Count;
 
-        public AscentPredictor(Body body, IList<StageReading> readings, Start start, GravityTurnControl template, float target_km, float end_error_km)
+        public GuidedProfile Guided => guided;
+
+        public AscentPredictor(Body body, IList<StageReading> readings, Start start, GravityTurnControl template, float target_km, float end_error_km,
+            GuidedProfile guided = null)
         {
+            this.guided = guided;
             mu = body.mu;
             body_radius = body.radius;
             atmosphere_depth = body.atmosphere_depth > 0 ? body.atmosphere_depth : 0;
@@ -361,6 +374,43 @@ namespace SkySpaceAgency.Lift
             }
         }
 
+        // After the ascent burn: coasts, engines off, from <paramref name="from"/> to the first state the booster may be cut at (not
+        // before not_before_s, not below min_altitude_m, not above max_q_kpa: the separation trigger's gates). False when the flight
+        // never gets there.
+        public bool Coast(FlySample from, double drag_factor, double not_before_s, double min_altitude_m, double max_q_kpa, out FlySample at)
+        {
+            at = default;
+            double x = from.x, y = from.y, vx = from.vx, vy = from.vy;
+            double omega = start.rotation_speed / start.radius;
+            double drag_area = start.drag_area * drag_factor;
+            if (!(from.mass > 0))
+                return false;
+            for (double t = from.t; t < MaxTimeS; t += StepS)
+            {
+                double r = Math.Sqrt(x * x + y * y);
+                double altitude = r - body_radius;
+                if (altitude < -10)
+                    return false;
+                double air_x = vx + omega * y, air_y = vy - omega * x;
+                double air_speed = Math.Sqrt(air_x * air_x + air_y * air_y);
+                double rho = Table(density, altitude);
+                if (t >= not_before_s && altitude >= min_altitude_m && 0.5 * rho * air_speed * air_speed / 1000 <= max_q_kpa)
+                {
+                    at = new FlySample { t = t, x = x, y = y, vx = vx, vy = vy, mass = from.mass, altitude = altitude, stage_index = from.stage_index };
+                    return true;
+                }
+                double g = mu / (r * r);
+                double drag = air_speed > 0 ? drag_area * rho * air_speed / from.mass : 0;
+                double ax = -g * x / r - drag * air_x;
+                double ay = -g * y / r - drag * air_y;
+                vx += ax * StepS;
+                vy += ay * StepS;
+                x += vx * StepS;
+                y += vy * StepS;
+            }
+            return false;
+        }
+
         // One test flight from the start state. Coordinates: x along "up" at the start, y downrange.
         public Result Fly(float kick_deg, float hold_s, double drag_factor, StringBuilder trace = null,
             CutOptions cut = null, Action<FlySample> on_step = null)
@@ -384,6 +434,7 @@ namespace SkySpaceAgency.Lift
             double delta_v = 0;
             double last_ap_km = double.NaN;
             float taper_rate = 0;
+            float guided_throttle = 0, guided_rate = 0;
             float max_q = 0;
             double drag_area = start.drag_area * drag_factor;
 
@@ -416,12 +467,20 @@ namespace SkySpaceAgency.Lift
                 double ap_km = (ap_radius - body_radius) / 1000;
                 double remaining_km = target_km - ap_km;
                 if (remaining_km <= end_error_km)
+                {
+                    int end_stage = stage_index;
+                    while (end_stage < stages.Count && mass <= stages[end_stage].end_mass)
+                        end_stage++;
                     return new Result
                     {
                         ok = true, delta_v = delta_v + Circularize(ap_radius, pe_radius), max_q_kpa = max_q,
                         cut_done = cut_done, cut_time_s = cut_time, delta_v_at_cut = delta_v_at_cut,
                         delta_v_after_cut = cut_done ? delta_v + Circularize(ap_radius, pe_radius) - delta_v_at_cut : 0,
+                        ascent_end_s = t,
+                        end = new FlySample { t = t, x = x, y = y, vx = vx, vy = vy, mass = mass, altitude = altitude, stage_index = end_stage },
+                        circularize_dv = Circularize(ap_radius, pe_radius),
                     };
+                }
 
                 double time_to_ap = GravityTurnControl.SignedTimeToApoapsis(r_vec, v_vec, mu);
 
@@ -453,41 +512,58 @@ namespace SkySpaceAgency.Lift
 
                 double g = mu / (r * r);
                 double v_h = vx * hx + vy * hy;
-                double throttle_prev = control.throttle;
-                if (!double.IsNaN(last_ap_km) && throttle_prev > 0.1)
-                    taper_rate += 0.5f * ((float)((ap_km - last_ap_km) / StepS / throttle_prev) - taper_rate);
-                last_ap_km = ap_km;
-
-                var inputs = new GravityTurnControl.Inputs
+                double target;
+                float throttle;
+                if (guided == null)
                 {
-                    vertical_speed = (float)air_up,
-                    prograde_elevation_deg = (float)prograde,
-                    orbital_prograde_elevation_deg = (float)(Math.Atan2(vx * ux + vy * uy, v_h) * 180 / Math.PI),
-                    atmosphere_fraction = atmosphere_depth > 0 ? (float)(altitude / atmosphere_depth) : 2,
-                    time_to_apoapsis_s = (float)time_to_ap,
-                    gravity = (float)g,
-                    effective_gravity = (float)Math.Max(g - v_h * v_h / r, 0.05 * g),
-                    max_accel = (float)((liquid + locked) / mass),
-                    dynamic_pressure_kpa = q,
-                    remaining_ap_km = (float)remaining_km,
-                    end_error_km = end_error_km,
-                    taper_rate = taper_rate,
-                };
-                control.Update(inputs, (float)StepS);
+                    double throttle_prev = control.throttle;
+                    if (!double.IsNaN(last_ap_km) && throttle_prev > 0.1)
+                        taper_rate += 0.5f * ((float)((ap_km - last_ap_km) / StepS / throttle_prev) - taper_rate);
+                    last_ap_km = ap_km;
+
+                    var inputs = new GravityTurnControl.Inputs
+                    {
+                        vertical_speed = (float)air_up,
+                        prograde_elevation_deg = (float)prograde,
+                        orbital_prograde_elevation_deg = (float)(Math.Atan2(vx * ux + vy * uy, v_h) * 180 / Math.PI),
+                        atmosphere_fraction = atmosphere_depth > 0 ? (float)(altitude / atmosphere_depth) : 2,
+                        time_to_apoapsis_s = (float)time_to_ap,
+                        gravity = (float)g,
+                        effective_gravity = (float)Math.Max(g - v_h * v_h / r, 0.05 * g),
+                        max_accel = (float)((liquid + locked) / mass),
+                        dynamic_pressure_kpa = q,
+                        remaining_ap_km = (float)remaining_km,
+                        end_error_km = end_error_km,
+                        taper_rate = taper_rate,
+                    };
+                    control.Update(inputs, (float)StepS);
+                    target = control.target_elevation_deg;
+                    throttle = control.throttle;
+                }
+                else
+                {
+                    // Ascent's rules. The rate is only updated while it can be measured: the pilot's reset below that throttle lasts
+                    // one frame, here it would be a whole step at full throttle.
+                    if (!double.IsNaN(last_ap_km) && guided_throttle > GuidedAscentRules.MinRateThrottle)
+                        guided_rate = GuidedAscentRules.ApRate(guided_rate, (float)(ap_km - last_ap_km), (float)StepS, guided_throttle, StepRateBlend);
+                    last_ap_km = ap_km;
+                    guided_throttle = GuidedAscentRules.Throttle((float)remaining_km, guided_rate, guided.max_throttle);
+                    target = guided.Elevation((float)(altitude / 1000));
+                    throttle = guided_throttle;
+                }
 
                 if (trace != null && t >= next_trace_s)
                 {
                     next_trace_s += 10;
-                    trace.Append(FormattableString.Invariant($" | +{t:0}s {altitude / 1000:n1}km {air_speed:n0}m/s pro {prograde:n0}° thr {control.throttle:n2} ap {ap_km:n1}km st{stage_index}"));
+                    trace.Append(FormattableString.Invariant($" | +{t:0}s {altitude / 1000:n1}km {air_speed:n0}m/s pro {prograde:n0}° thr {throttle:n2} ap {ap_km:n1}km st{stage_index}"));
                 }
 
-                double target = control.target_elevation_deg;
                 attitude += Math.Max(-TurnRateDegS * StepS, Math.Min(TurnRateDegS * StepS, target - attitude));
                 double pitch = attitude * Math.PI / 180;
                 double dir_x = Math.Cos(pitch) * hx + Math.Sin(pitch) * ux;
                 double dir_y = Math.Cos(pitch) * hy + Math.Sin(pitch) * uy;
 
-                double thrust = liquid * control.throttle + locked;
+                double thrust = liquid * throttle + locked;
                 double drag = air_speed > 0 ? drag_area * rho * air_speed / mass : 0;
                 double ax = thrust / mass * dir_x - g * ux - drag * air_x;
                 double ay = thrust / mass * dir_y - g * uy - drag * air_y;

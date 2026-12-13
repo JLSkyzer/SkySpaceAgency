@@ -28,8 +28,8 @@ namespace SkySpaceAgency.Lift
 
         public void update_altitudes()
         {
-            _mid_rotate_altitude_km = Mathf.Lerp(start_altitude_km.V, target_Ap_km, mid_rotate_ratio.V);
-            _end_rotate_altitude_km = Mathf.Lerp(start_altitude_km.V, target_Ap_km, end_rotate_ratio.V);
+            _mid_rotate_altitude_km = GuidedAscentRules.RotateAltitudeKm(start_altitude_km.V, target_Ap_km, mid_rotate_ratio.V);
+            _end_rotate_altitude_km = GuidedAscentRules.RotateAltitudeKm(start_altitude_km.V, target_Ap_km, end_rotate_ratio.V);
         }
 
         float _mid_rotate_altitude_km = -1;

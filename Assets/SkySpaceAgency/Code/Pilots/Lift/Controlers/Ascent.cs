@@ -514,23 +514,14 @@ namespace SkySpaceAgency.Lift
             applyDirection();
             finished = false;
             float remaining_Ap = settings.target_Ap_km - ap_km;
-            if (remaining_Ap <= settings.end_ascent_error)
+            if (GuidedAscentRules.AscentDone(remaining_Ap, settings.end_ascent_error))
             {
                 finished = true;
                 return;
             }
             else
             {
-                if (delta_ap_per_second <= 0)
-                {
-                    wanted_throttle = settings.max_throttle.V;
-                }
-                else
-                {
-                    wanted_throttle = remaining_Ap / delta_ap_per_second;
-                    if (wanted_throttle > settings.max_throttle.V)
-                        wanted_throttle = settings.max_throttle.V;
-                }
+                wanted_throttle = GuidedAscentRules.Throttle(remaining_Ap, delta_ap_per_second, settings.max_throttle.V);
 
                 current_vessel.SetThrottle(wanted_throttle);
             }

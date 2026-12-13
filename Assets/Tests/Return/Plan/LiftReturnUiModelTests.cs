@@ -139,15 +139,44 @@ public class LiftReturnUiModelTests
     }
 
     [Test]
-    public void TheBoosterStage_SaysProposedOrChosen()
+    public void TheBooster_IsNamedLikeTheStageList_AndSaysWhatFiresIt()
     {
         var r = Plan();
-        Assert.AreEqual("stage 2 (proposed)", RowValue(Pre(r), "Separates at"));
-        r.Pick.Kind = BoosterPickKind.Chosen;
-        Assert.AreEqual("stage 2 (chosen)", RowValue(Pre(r), "Separates at"));
+        r.Booster = new StageCase
+        {
+            Candidate = new BoosterStageCandidate { Stage = 2, DroppedPartCount = 20 },
+            NameStage = 3, SNumber = 1, OwnPartCount = 14,
+        };
+        var p = Pre(r);
+        Assert.AreEqual("S1 · stage 3 (14 parts leave)", RowValue(p, "Booster"));
+        Assert.AreEqual("firing stage 2", RowValue(p, "Separated by"));
+        r.Booster.NameStage = int.MinValue;
+        r.Booster.OwnPartCount = 0;
+        r.Booster.Candidate.DroppedPartCount = 1;
+        Assert.AreEqual("1 part leaves", RowValue(Pre(r), "Booster"));
+        r.Booster = null;
         r.Pick.Kind = BoosterPickKind.None;
         r.Pick.Stage = -1;
-        Assert.AreEqual("none", RowValue(Pre(r), "Separates at"));
+        Assert.AreEqual("none", RowValue(Pre(r), "Booster"));
+        Assert.IsFalse(HasRow(Pre(r), "Separated by"));
+    }
+
+    [Test]
+    public void TheFooter_NamesTheProfileTheForecastFlew()
+    {
+        var r = Plan();
+        StringAssert.Contains("Gravity Turn profile", Pre(r).Footer);
+        r.Profile = AscentProfile.Guided;
+        StringAssert.Contains("Guided profile", Pre(r).Footer);
+        StringAssert.DoesNotContain("Gravity Turn", Pre(r).Footer);
+    }
+
+    [Test]
+    public void ACutAtTheEndOfTheAscent_SaysSo()
+    {
+        var r = Plan(cutS: 61);
+        r.Prediction.AtAscentEnd = true;
+        Assert.AreEqual("T+" + ReturnLiveModel.Met(61) + ", ascent burn ends", RowValue(Pre(r), "Expected separation"));
     }
 
     [Test]
@@ -273,46 +302,59 @@ public class LiftReturnUiModelTests
         Assert.AreNotEqual(LiftReturnUiModel.ChoiceHelp(ConflictChoice.RecoverOriginalGoal), LiftReturnUiModel.ChoiceHelp(ConflictChoice.ExpendBooster));
     }
 
+    static BoosterOption Option(int activation, int sNumber, int nameStage, int parts, int engines = 1, bool parachute = false) =>
+        new BoosterOption(new BoosterStageCandidate
+        {
+            Stage = activation, DroppedPartCount = parts, DroppedEngineCount = engines, DropsParachute = parachute, BurnoutAltitudeM = double.NaN,
+        }, sNumber, nameStage, parts);
+
+    // A rocket whose activations 2 and 1 can each be a booster; activation 0 drops a parachute.
+    static List<BoosterOption> Boosters() => new List<BoosterOption> { Option(2, 1, 3, 14), Option(1, 2, 2, 1), Option(0, 0, 1, 3, parachute: true) };
+
     [Test]
-    public void TheStageList_StartsWithAuto_AndSelectsTheStoredStage()
+    public void TheBoosterList_NamesTheBoosters_AndLeavesOutWhatCannotBeOne()
     {
-        var options = new List<ReturnStageOption> { new ReturnStageOption(3, null), new ReturnStageOption(2, null), new ReturnStageOption(1, "a parachute") };
-        var auto = LiftReturnUiModel.StageChoicesFor(options, 2, -1);
-        Assert.AreEqual("Auto (stage 2)", auto.Labels[0]);
-        Assert.AreEqual(-1, auto.Values[0]);
+        var auto = LiftReturnUiModel.BoosterChoices(Boosters(), null, -1);
+        CollectionAssert.AreEqual(new List<string> { "Auto (S1)", "S1 · stage 3 · drops 14 parts", "S2 · stage 2 · drops 1 part" }, auto.Labels);
+        CollectionAssert.AreEqual(new List<int> { -1, 2, 1 }, auto.Values);
         Assert.AreEqual(0, auto.SelectedIndex);
-        Assert.AreEqual(4, auto.Labels.Count);
-        Assert.AreEqual("Stage 1 (not possible)", auto.Labels[3]);
-
-        var chosen = LiftReturnUiModel.StageChoicesFor(options, 2, 3);
-        Assert.AreEqual(3, chosen.Values[chosen.SelectedIndex]);
+        Assert.AreEqual("", auto.Problem);
+        var chosen = LiftReturnUiModel.BoosterChoices(Boosters(), null, 1);
+        Assert.AreEqual(1, chosen.Values[chosen.SelectedIndex]);
+        Assert.AreEqual("Auto (S2)", LiftReturnUiModel.BoosterChoices(Boosters(), 1, -1).Labels[0], "the plan's proposal");
+        Assert.AreEqual("Auto", LiftReturnUiModel.BoosterChoices(Boosters(), -1, -1).Labels[0], "the plan proposes nothing");
     }
 
     [Test]
-    public void AStoredStage_NotInTheList_StillAppears_SoTheChoiceIsNotLostSilently()
+    public void ASavedStageThatIsNoBooster_SaysToChooseAuto()
     {
-        var options = new List<ReturnStageOption> { new ReturnStageOption(2, null) };
-        var c = LiftReturnUiModel.StageChoicesFor(options, -1, 5);
-        Assert.AreEqual("Auto", c.Labels[0]);
-        Assert.AreEqual(5, c.Values[c.SelectedIndex]);
-        StringAssert.Contains("not in the list", c.Labels[c.SelectedIndex]);
+        var c = LiftReturnUiModel.BoosterChoices(Boosters(), null, 0);
+        Assert.AreEqual(0, c.Values[c.SelectedIndex]);
+        Assert.AreEqual("Saved: firing stage 0 (no booster)", c.Labels[c.SelectedIndex]);
+        Assert.AreEqual("The saved choice (firing stage 0) is no booster on this rocket: choose Auto.", c.Problem);
+        Assert.AreNotEqual(c.Key, LiftReturnUiModel.BoosterChoices(Boosters(), null, -1).Key);
     }
 
     [Test]
-    public void TheStageList_WithNoPlanAndNoCount_IsAutoAlone()
+    public void ARocketWithNoBooster_SaysSo_AndAnUnreadVesselClaimsNothing()
     {
-        var c = LiftReturnUiModel.StageChoicesFromCount(-1, -1);
-        Assert.AreEqual(1, c.Labels.Count);
-        Assert.AreEqual("Auto", c.Labels[0]);
-        Assert.AreEqual(0, c.SelectedIndex);
-        Assert.AreEqual(1, LiftReturnUiModel.StageChoicesFromCount(1, -1).Labels.Count);
+        var none = LiftReturnUiModel.BoosterChoices(new List<BoosterOption> { Option(0, 0, 1, 3, parachute: true) }, null, -1);
+        CollectionAssert.AreEqual(new List<string> { "Auto" }, none.Labels);
+        Assert.AreEqual(LiftReturnUiModel.NoBoosterText, none.Problem);
+        var unread = LiftReturnUiModel.BoosterChoices(null, null, -1);
+        CollectionAssert.AreEqual(new List<string> { "Auto" }, unread.Labels);
+        Assert.AreEqual("", unread.Problem);
+        var saved = LiftReturnUiModel.BoosterChoices(null, null, 2);
+        Assert.AreEqual("Separated by firing stage 2 (not checked)", saved.Labels[saved.SelectedIndex]);
+        Assert.AreEqual("", saved.Problem);
     }
 
     [Test]
-    public void TheStageList_FromTheStageCount_RunsFromTheTopStageDown()
+    public void TwoPiecesBurningInTheSameStage_AreToldApartByTheirFiring()
     {
-        var c = LiftReturnUiModel.StageChoicesFromCount(4, -1);
-        CollectionAssert.AreEqual(new List<int> { -1, 2, 1, 0 }, c.Values);
+        var c = LiftReturnUiModel.BoosterChoices(new List<BoosterOption> { Option(2, 1, 3, 4), Option(1, 1, 3, 6) }, null, -1);
+        Assert.AreEqual("S1 · stage 3 · drops 4 parts · by stage 2", c.Labels[1]);
+        Assert.AreEqual("S1 · stage 3 · drops 6 parts · by stage 1", c.Labels[2]);
     }
 
     [Test]

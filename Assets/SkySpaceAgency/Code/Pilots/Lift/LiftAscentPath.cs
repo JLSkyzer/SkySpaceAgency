@@ -21,25 +21,7 @@ namespace SkySpaceAgency.Lift
 
         public ILogger logger = ModIdentity.Logger("LiftAscentPath");
 
-        public float compute_elevation(float altitude_km)
-        {
-            float elevation;
-            if (altitude_km < lift_settings.start_altitude_km.V)
-            {
-                elevation = 90;
-            }
-            else if (altitude_km < lift_settings.mid_rotate_altitude_km)
-            {
-                var ratio = Mathf.InverseLerp(lift_settings.start_altitude_km.V, lift_settings.mid_rotate_altitude_km, altitude_km);
-                elevation = Mathf.Lerp(90, 45, ratio);
-            }
-            else
-            {
-                var ratio = Mathf.InverseLerp(lift_settings.mid_rotate_altitude_km, lift_settings.end_rotate_altitude_km, (float)altitude_km);
-                elevation = Mathf.Lerp(45, 1, ratio);
-            }
-
-            return elevation;
-        }
+        public float compute_elevation(float altitude_km) => GuidedAscentRules.Elevation(altitude_km,
+            lift_settings.start_altitude_km.V, lift_settings.mid_rotate_altitude_km, lift_settings.end_rotate_altitude_km);
     }
 }

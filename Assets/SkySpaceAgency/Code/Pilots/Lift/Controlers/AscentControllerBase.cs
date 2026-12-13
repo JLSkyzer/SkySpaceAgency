@@ -79,13 +79,7 @@ namespace SkySpaceAgency.Lift
                 return;
 
             float throttle = (float)current_vessel.GetThrottle();
-            if (throttle > 0.1f && Time.deltaTime != 0)
-            {
-                float new_delta_ap_per_second = delta_ap / (Time.deltaTime * throttle);
-                delta_ap_per_second = Mathf.Lerp(delta_ap_per_second, new_delta_ap_per_second, 0.1f);
-            }
-            else
-                delta_ap_per_second = 0;
+            delta_ap_per_second = GuidedAscentRules.ApRate(delta_ap_per_second, delta_ap, Time.deltaTime, throttle, GuidedAscentRules.PilotRateBlend);
         }
     }
 }

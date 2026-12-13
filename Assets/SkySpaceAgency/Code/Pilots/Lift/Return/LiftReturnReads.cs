@@ -117,6 +117,8 @@ namespace SkySpaceAgency.Lift
                 full_thrust = FirstBurnThrustAsl(readings),
                 drag_area = 0,
             };
+            // The profile the pilot will fly (the goal can force Guided).
+            AscentProfile profile = LiftGoalRules.ProfileFor(settings.goal.V, settings.ascent_profile.V);
             var template = new GravityTurnControl
             {
                 kick_speed_mps = settings.gravity_turn_kick_speed_mps.V,
@@ -128,9 +130,15 @@ namespace SkySpaceAgency.Lift
                 max_q_kpa = settings.gravity_turn_max_q_kpa.V,
             };
             float targetKm = settings.target_Ap_km, endError = settings.end_ascent_error;
-            input.Predictor = new AscentPredictor(predictorBody, readings, start, template, targetKm, endError);
-            input.PredictorForTarget = km => new AscentPredictor(predictorBody, readings, start, template, (float)km, endError);
-            notes?.Add("the ascent is predicted with the Gravity Turn model at the Kick and Hold sliders, airless (drag is unknown on the pad), so the Δv it asks of the upper stack is a lower bound");
+            float startKm = settings.start_altitude_km.V, midRatio = settings.mid_rotate_ratio.V, endRatio = settings.end_rotate_ratio.V,
+                maxThrottle = settings.max_throttle.V;
+            GuidedProfile Guided(float km) => profile == AscentProfile.Guided ? GuidedProfile.For(startKm, midRatio, endRatio, km, maxThrottle) : null;
+            input.Predictor = new AscentPredictor(predictorBody, readings, start, template, targetKm, endError, Guided(targetKm));
+            input.PredictorForTarget = km => new AscentPredictor(predictorBody, readings, start, template, (float)km, endError, Guided((float)km));
+            string model_of = profile == AscentProfile.Guided
+                ? FormattableString.Invariant($"Guided profile (vertical to {startKm:0.#} km, 45° at {Guided(targetKm).mid_km:0.#} km, 1° at {Guided(targetKm).end_km:0.#} km, max throttle {maxThrottle * 100:0}%)")
+                : "Gravity Turn model at the Kick and Hold sliders";
+            notes?.Add("the ascent is predicted with the " + model_of + ", airless (drag is unknown on the pad), so the Δv it asks of the upper stack is a lower bound");
             if (!vessel.LandedOrSplashed) notes?.Add("the vessel is not on the ground: the plan assumes the launch starts from where it is");
 
             // The part tree and the stage readout.
@@ -177,6 +185,9 @@ namespace SkySpaceAgency.Lift
             List<DeltaVStageInfo> readout = vessel.VesselDeltaV?.StageInfo;
             int count = staging.StageCount;
 
+            var rows = StageRows(readout);
+            var gone = new HashSet<string>();
+
             // Candidate separation stages: those below the ignition stage that fire a decoupler (firing order: the number falling).
             for (int stage = count - 2; stage >= 0; stage--)
             {
@@ -194,15 +205,83 @@ namespace SkySpaceAgency.Lift
                     c.MayStage = LiftReturnMapping.MayStageBooster(drop, out string reason);
                     c.MayStageReason = reason ?? "";
                     ReadBurn(readout, dropped, components, c);
+                    NameBooster(c, dropped, gone, readout, rows);
                 }
                 catch (Exception e)
                 {
                     c.Candidate = LiftReturnMapping.Candidate(stage, drop, false, 0);
                     c.Note = "the stage could not be read: " + e.GetType().Name + ": " + e.Message;
                 }
+                gone.UnionWith(dropped);
                 cases.Add(c);
             }
             return cases;
+        }
+
+        // ---------------------------------------------------------------- the booster list of the tab
+
+        /// <summary>The separations of the vessel as the tab's "Booster to recover" lists them: the same candidates and guards as the plan,
+        /// from the part tree and the engines alone (no mass read, no ascent prediction). Null when the vessel cannot be read. Never
+        /// throws.</summary>
+        internal static List<BoosterOption> ReadBoosterOptions(VesselComponent vessel)
+        {
+            try
+            {
+                var staging = vessel?.SimulationObject?.Staging;
+                if (staging == null || !LandingStageDrop.ReadTree(vessel, out List<DropPart> tree, out _, out _, out _)) return null;
+                List<DeltaVStageInfo> readout = vessel.VesselDeltaV?.StageInfo;
+                if (readout == null) return null;
+                var rows = StageRows(readout);
+                var withEngine = new HashSet<string>();
+                foreach (DeltaVStageInfo s in readout)
+                    if (s?.EnginesActiveInStage != null)
+                        foreach (DeltaVEngineInfo e in s.EnginesActiveInStage)
+                            if (e?.Engine != null && e.Part != null) withEngine.Add(e.Part.GlobalId.Guid.ToString("D"));
+
+                var options = new List<BoosterOption>();
+                var gone = new HashSet<string>();
+                for (int stage = staging.StageCount - 2; stage >= 0; stage--)
+                {
+                    StageDropResult drop = StageDrop.Decide(tree, stage);
+                    if (drop.Decouplers == null || drop.Decouplers.Count == 0) continue;
+                    var dropped = new HashSet<string>(drop.DroppedIds ?? new List<string>());
+                    bool dropsControl = tree.Any(p => p.IsControl && dropped.Contains(p.Part.Id));
+                    var c = new StageCase { Candidate = LiftReturnMapping.Candidate(stage, drop, dropsControl, dropped.Count(withEngine.Contains)) };
+                    NameBooster(c, dropped, gone, readout, rows);
+                    gone.UnionWith(dropped);
+                    options.Add(new BoosterOption(c.Candidate, c.SNumber, c.NameStage, c.ShownPartCount));
+                }
+                return options;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        // The stages of the game's readout as the tab's right panel lists them.
+        static List<(int stage, double dv)> StageRows(List<DeltaVStageInfo> readout)
+        {
+            var rows = new List<(int stage, double dv)>();
+            if (readout != null)
+                foreach (DeltaVStageInfo s in readout)
+                    if (s != null) LiftStageNames.Add(rows, s.Stage, s.DeltaVActual, s.DeltaVinVac);
+            LiftStageNames.Sort(rows);
+            return rows;
+        }
+
+        // The booster's name on the panel's stage list, from the parts that leave here and did not leave at an earlier separation.
+        static void NameBooster(StageCase c, HashSet<string> dropped, HashSet<string> gone, List<DeltaVStageInfo> readout, List<(int stage, double dv)> rows)
+        {
+            var own = new HashSet<string>(dropped);
+            own.ExceptWith(gone);
+            c.OwnPartCount = own.Count;
+            if (readout == null) return;
+            var burnsIn = readout.Where(s => s?.EnginesActiveInStage != null
+                    && s.EnginesActiveInStage.Any(e => e?.Part != null && own.Contains(e.Part.GlobalId.Guid.ToString("D"))))
+                .Select(s => s.Stage);
+            c.NameStage = LiftStageNames.BoosterStage(burnsIn, c.Candidate.Stage);
+            c.SNumber = LiftStageNames.SNumber(rows, c.NameStage);
         }
 
         // The dropped parts as raw records, and their engines from the readout; returns the number of dropped parts that hold an engine.

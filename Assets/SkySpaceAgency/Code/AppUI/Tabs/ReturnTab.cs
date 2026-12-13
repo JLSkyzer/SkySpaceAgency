@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SkySpaceAgency.Landing;
 using SkySpaceAgency.Lift;
 using SkySpaceAgency.Return.Pilot;
 using SkySpaceAgency.Return.Pilot.Game;
@@ -109,6 +110,18 @@ namespace SkySpaceAgency.AppUI
             RefusalNote.Set("");
             booster.Add(RefusalNote);
 
+            // Return needs Redux's impact prediction in map and flight view; the player should not have to hunt for that menu.
+            _impactBlock = new VisualElement();
+            _impactNote = new AppNote();
+            _impactNote.Set("Redux's impact prediction is off (or set to a fixed attitude): Return cannot fly to a point without it.");
+            _impactBlock.Add(_impactNote);
+            var impactRow = new AppButtonRow();
+            ImpactButton = impactRow.Add("Turn on impact prediction", OnTurnOnImpact);
+            ImpactButton.tooltip = "Changes the game's settings: shows the impact prediction in the map and in flight view, and keeps your assumed attitude when it already works";
+            _impactBlock.Add(impactRow);
+            _impactBlock.style.display = DisplayStyle.None;
+            booster.Add(_impactBlock);
+
             // Planned (R4, R5): no settings key behind them, so they stay disabled and say so.
             booster.Add(Planned(new AppSwitch("Start Return on taking control", false)));
             booster.Add(Planned(new AppSwitch("Record the booster", false)));
@@ -171,6 +184,31 @@ namespace SkySpaceAgency.AppUI
 
         ReturnPilot Pilot => Context.Pilot<ReturnPilot>();
 
+        VisualElement _impactBlock;
+        AppNote _impactNote;
+        int _impactCountdown;
+        public AppButton ImpactButton { get; private set; }
+
+        // About once a second: a settings read, nothing else.
+        void RefreshImpactSettings()
+        {
+            if (--_impactCountdown > 0) return;
+            _impactCountdown = 60;
+            _impactBlock.style.display = ReduxImpactPrediction.AtmoSettingsProblem() != null ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        void OnTurnOnImpact()
+        {
+            try
+            {
+                bool saved = ReduxImpactPrediction.TurnOn();
+                Log("impact prediction turned on in map and flight view" + (saved ? "" : " (the settings file could not be written)"));
+                _impactCountdown = 0;
+                RefreshImpactSettings();
+            }
+            catch (Exception e) { Log($"turn on impact prediction: {e.GetType().Name}: {e.Message}"); }
+        }
+
         public override bool IsRunning => Pilot?.isRunning ?? false;
 
         void OnStart()
@@ -196,7 +234,11 @@ namespace SkySpaceAgency.AppUI
         public override void Tick()
         {
             Places?.Tick();
-            try { Refresh(Pilot); }
+            try
+            {
+                if (Pilot != null) RefreshImpactSettings();
+                Refresh(Pilot);
+            }
             catch (Exception e) { Log($"tick: {e.GetType().Name}: {e.Message}"); }
         }
 

@@ -76,14 +76,16 @@ namespace SkySpaceAgency.AppUI
         }
     }
 
-    /// <summary>The drop-down of the booster stage: Auto first, then the stages, parallel lists of labels and the stage settings they stand for.</summary>
+    /// <summary>The drop-down of the booster to recover: Auto first, then the boosters, parallel lists of labels and the stage settings they stand for.</summary>
     public sealed class StageChoices
     {
         public readonly List<string> Labels = new List<string>();
         /// <summary>The value of lift.plan_return_stage for each label (LiftReturnChoices.AutoStage for Auto).</summary>
         public readonly List<int> Values = new List<int>();
         public int SelectedIndex;
-        public string Key => string.Join("|", Labels) + "#" + SelectedIndex;
+        /// <summary>What to tell the player when the stored choice is no booster, or there is none; "" otherwise.</summary>
+        public string Problem = "";
+        public string Key => string.Join("|", Labels) + "#" + SelectedIndex + "#" + Problem;
     }
 
     /// <summary>The numbers the Return tab borrows from the Lift plan.</summary>
@@ -108,8 +110,12 @@ namespace SkySpaceAgency.AppUI
         public static readonly ConflictChoice[] ChoiceValues = { ConflictChoice.RecoverOriginalGoal, ConflictChoice.RecoverLowerGoal, ConflictChoice.ExpendBooster };
         public static readonly string[] ChoiceLabels = { "Recover", "Lower goal", "Expend" };
 
-        public const string PlaceholderNote =
-            "* Placeholders shared with the Return pilot, not computed: no entry burn (Land's heat guard decides) and Land's boost-back reserve for the landing. The ascent is predicted without air drag, with the Gravity Turn profile: the times are estimates, the real cut is decided in flight from the fuel left.";
+        /// <summary>What the starred numbers are, naming the ascent profile the forecast flew.</summary>
+        public static string PlaceholderNote(AscentProfile profile) =>
+            "* Placeholders shared with the Return pilot, not computed: no entry burn (Land's heat guard decides) and Land's boost-back reserve for the landing. The ascent is predicted without air drag, with the "
+            + (profile == AscentProfile.Guided ? "Guided" : "Gravity Turn") + " profile: the times are estimates, the real cut is decided in flight from the fuel left.";
+
+        public const string NoBoosterText = "No booster to recover: no separation of this rocket drops an engine and keeps your control part, docking ports, parachutes and landing legs.";
 
         public const string NothingCheckedText = "Not checked yet. Check the plan before the launch, or Start does it.";
         public const string StaleText = "The settings changed since this check: check the plan again.";
@@ -130,37 +136,55 @@ namespace SkySpaceAgency.AppUI
             }
         }
 
-        /// <summary>The stage drop-down from the plan's stage list (<paramref name="proposedStage"/> is the plan's own proposal, -1 for none) and the stored value.</summary>
-        public static StageChoices StageChoicesFor(IReadOnlyList<ReturnStageOption> options, int proposedStage, int stored)
+        /// <summary>The "Booster to recover" drop-down: Auto, then the separations that can be a booster, named as the tab's stage list names
+        /// them. <paramref name="options"/> is null when the vessel could not be read. <paramref name="planProposal"/> is what the plan
+        /// proposes for Auto (-1: nothing), null when there is no current plan: the first booster to fire then. The values stay the stage
+        /// whose firing separates the booster.</summary>
+        public static StageChoices BoosterChoices(IReadOnlyList<BoosterOption> options, int? planProposal, int stored)
         {
-            var c = new StageChoices();
-            c.Labels.Add(proposedStage >= 0 ? "Auto (stage " + proposedStage.ToString(Inv) + ")" : "Auto");
-            c.Values.Add(LiftReturnChoices.AutoStage);
+            var usable = new List<BoosterOption>();
             if (options != null)
-                foreach (ReturnStageOption o in options)
-                {
-                    if (c.Values.Contains(o.Stage)) continue;
-                    c.Labels.Add("Stage " + o.Stage.ToString(Inv) + (o.Possible ? "" : " (not possible)"));
-                    c.Values.Add(o.Stage);
-                }
+                foreach (BoosterOption o in options)
+                    if (o.Possible) usable.Add(o);
+
+            var c = new StageChoices();
+            int proposed = planProposal ?? (usable.Count > 0 ? usable[0].Activation : -1);
+            string auto = "Auto";
+            foreach (BoosterOption o in usable)
+                if (o.Activation == proposed) auto = "Auto (" + ShortName(o) + ")";
+            c.Labels.Add(auto);
+            c.Values.Add(LiftReturnChoices.AutoStage);
+
+            foreach (BoosterOption o in usable)
+            {
+                string name = BoosterName(o.SNumber, o.NameStage) ?? "separated by stage " + o.Activation.ToString(Inv);
+                string label = name + " · drops " + o.Parts.ToString(Inv) + (o.Parts == 1 ? " part" : " parts");
+                // Two pieces that burn in the same stage: say which firing takes which.
+                if (usable.FindAll(x => x.NameStage == o.NameStage).Count > 1) label += " · by stage " + o.Activation.ToString(Inv);
+                c.Labels.Add(label);
+                c.Values.Add(o.Activation);
+            }
+
             if (stored >= 0 && !c.Values.Contains(stored))
             {
-                c.Labels.Add("Stage " + stored.ToString(Inv) + " (not in the list)");
+                string firing = "firing stage " + stored.ToString(Inv);
+                c.Labels.Add(options == null ? "Separated by " + firing + " (not checked)" : "Saved: " + firing + " (no booster)");
                 c.Values.Add(stored);
+                if (options != null)
+                    c.Problem = "The saved choice (" + firing + ") is no booster on this rocket: choose Auto.";
             }
+            if (options != null && usable.Count == 0)
+                c.Problem = c.Problem.Length == 0 ? NoBoosterText : NoBoosterText + " Choose Auto once there is one.";
             int index = c.Values.IndexOf(stored >= 0 ? stored : LiftReturnChoices.AutoStage);
             c.SelectedIndex = index >= 0 ? index : 0;
             return c;
         }
 
-        /// <summary>The stage drop-down before a plan exists, from the vessel's stage count (stages below the ignition stage, in firing order); Auto alone for a count it cannot use.</summary>
-        public static StageChoices StageChoicesFromCount(int stageCount, int stored)
-        {
-            var options = new List<ReturnStageOption>();
-            if (stageCount >= 2 && stageCount <= 64)
-                for (int stage = stageCount - 2; stage >= 0; stage--) options.Add(new ReturnStageOption(stage, null));
-            return StageChoicesFor(options, -1, stored);
-        }
+        /// <summary>"S1 · stage 3", or null when the booster's stage is not known.</summary>
+        static string BoosterName(int sNumber, int nameStage) => nameStage == int.MinValue ? null : LiftStageNames.Name(sNumber, nameStage);
+
+        static string ShortName(BoosterOption o) =>
+            o.SNumber > 0 ? "S" + o.SNumber.ToString(Inv) : o.NameStage != int.MinValue ? "stage " + o.NameStage.ToString(Inv) : "stage " + o.Activation.ToString(Inv);
 
         // ---- before the launch ----
 
@@ -223,16 +247,21 @@ namespace SkySpaceAgency.AppUI
             // The booster, the expected separation, the budget at that moment, the upper stack.
             if (r.Pick != null)
             {
-                // The number is the activation that separates (it often lights the upper stage too), not the stage the booster burns in:
-                // the part count says which piece leaves.
-                p.Rows.Add(new ReturnRow("Separates at", r.Pick.HasStage
-                    ? "stage " + r.Pick.Stage.ToString(Inv) + (r.Pick.Confirmed ? " (chosen)" : " (proposed)") : "none"));
-                int dropped = r.Booster != null ? r.Booster.Candidate.DroppedPartCount : 0;
-                if (r.Pick.HasStage && dropped > 0)
-                    p.Rows.Add(new ReturnRow("Booster", dropped.ToString(Inv) + (dropped == 1 ? " part leaves" : " parts leave")));
+                if (!r.Pick.HasStage)
+                    p.Rows.Add(new ReturnRow("Booster", "none"));
+                else
+                {
+                    // The booster by the name of the stage list; then the activation that separates it (it often lights the upper
+                    // stage too, and is not the stage the booster burns in).
+                    int dropped = r.Booster != null ? r.Booster.ShownPartCount : 0;
+                    string name = r.Booster != null ? BoosterName(r.Booster.SNumber, r.Booster.NameStage) : null;
+                    string leave = dropped <= 0 ? null : dropped.ToString(Inv) + (dropped == 1 ? " part leaves" : " parts leave");
+                    p.Rows.Add(new ReturnRow("Booster", name == null ? leave ?? "unknown" : leave == null ? name : name + " (" + leave + ")"));
+                    p.Rows.Add(new ReturnRow("Separated by", "firing stage " + r.Pick.Stage.ToString(Inv)));
+                }
             }
             if (pred != null && pred.Outcome != PredictionOutcome.NoData)
-                p.Rows.Add(new ReturnRow("Expected separation", cut ?? Dash));
+                p.Rows.Add(new ReturnRow("Expected separation", cut == null ? Dash : pred.Found && pred.AtAscentEnd ? cut + ", ascent burn ends" : cut));
             if (computed)
             {
                 p.Rows.Add(new ReturnRow("Boostback", Dv(at.BoostbackDv) + " m/s"));
@@ -243,7 +272,7 @@ namespace SkySpaceAgency.AppUI
                 p.Rows.Add(new ReturnRow("Booster holds", Dv(at.AvailableDv) + " m/s"));
                 double slack = at.SlackDv;
                 p.Rows.Add(new ReturnRow("Slack at the cut", Signed(slack) + " m/s", double.IsNaN(slack) ? StatusKind.Neutral : slack >= 0 ? StatusKind.Ok : StatusKind.Alert));
-                p.Footer = PlaceholderNote;
+                p.Footer = PlaceholderNote(r.Profile);
             }
             UpperStageResult u = r.Upper;
             if (u != null && u.Computed)

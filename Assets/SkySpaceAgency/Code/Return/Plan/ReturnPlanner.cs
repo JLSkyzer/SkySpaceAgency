@@ -167,6 +167,8 @@ namespace SkySpaceAgency.Return.Plan
         public string Reason;
         /// <summary>Time since liftoff of the expected cut: the crossing minus the lead (s). NaN when not found.</summary>
         public double CutTimeS = double.NaN;
+        /// <summary>The cut is due because the ascent burn is over with the booster still attached, not because the margin ran out.</summary>
+        public bool AtAscentEnd;
         /// <summary>Time of the crossing itself (s).</summary>
         public double CrossingTimeS = double.NaN;
         public SeparationState State;
@@ -347,6 +349,24 @@ namespace SkySpaceAgency.Return.Plan
                 a.State.Velocity + (b.State.Velocity - a.State.Velocity) * u);
             prediction.BoosterPropellantT = a.BoosterPropellantT + (b.BoosterPropellantT - a.BoosterPropellantT) * u;
             prediction.AtCut = Needed(prediction.State, booster.WithPropellant(prediction.BoosterPropellantT), place, solver, parameters);
+            return prediction;
+        }
+
+        /// <summary>The separation at the end of the ascent burn, from the state then (the first one the trigger's gates let through):
+        /// the trigger separates there when the margin has not run out before, since any further burn would spend the booster's
+        /// reserve.</summary>
+        public static SeparationPrediction AtAscentEnd(AscentSample cut, BoosterModel booster, ReturnPlace place, IBoostbackSolver solver,
+            ReturnPlanParams parameters)
+        {
+            var prediction = new SeparationPrediction();
+            if (cut == null || booster == null || !booster.IsValid) { prediction.Reason = "no state or booster model at the end of the ascent burn"; return prediction; }
+            prediction.Found = true;
+            prediction.Outcome = PredictionOutcome.Found;
+            prediction.AtAscentEnd = true;
+            prediction.CutTimeS = cut.TimeS;
+            prediction.State = cut.State;
+            prediction.BoosterPropellantT = cut.BoosterPropellantT;
+            prediction.AtCut = Needed(cut.State, booster.WithPropellant(cut.BoosterPropellantT), place, solver, parameters);
             return prediction;
         }
 

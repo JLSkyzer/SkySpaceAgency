@@ -85,7 +85,8 @@ namespace SkySpaceAgency.AppUI
         string _checkedSignature, _checkProblem, _runSignature;
         int _checkCountdown;
         bool _checking;
-        int _stageCount = -1;
+        List<BoosterOption> _boosters;
+        Label _returnStageNote;
         float _nextStageRead;
 
         public AppDropdown ReturnStage => _returnStage;
@@ -651,7 +652,6 @@ namespace SkySpaceAgency.AppUI
         // The game's stage list (VesselDeltaV.StageInfo): the stages with Δv, in firing order (the
         // active one, the highest number, first and gold).
         readonly List<(int stage, double dv)> _stageRows = new();
-        static readonly Comparison<(int stage, double dv)> ByStageDown = (a, b) => b.stage.CompareTo(a.stage);
 
         void ReadStages(KSP.Sim.impl.VesselComponent vc)
         {
@@ -659,14 +659,8 @@ namespace SkySpaceAgency.AppUI
             _stageRows.Clear();
             if (info != null)
                 foreach (var st in info)
-                {
-                    if (st == null) continue;
-                    double dv = st.DeltaVActual;
-                    if (double.IsNaN(dv) || double.IsInfinity(dv)) dv = st.DeltaVinVac;
-                    if (double.IsNaN(dv) || double.IsInfinity(dv) || dv < 0.5) continue;
-                    _stageRows.Add((st.Stage, dv));
-                }
-            _stageRows.Sort(ByStageDown);
+                    if (st != null) LiftStageNames.Add(_stageRows, st.Stage, st.DeltaVActual, st.DeltaVinVac);
+            LiftStageNames.Sort(_stageRows);
             double max = 1;
             foreach (var r in _stageRows) max = Math.Max(max, r.dv);
             for (int i = 0; i < MaxStages; i++)
@@ -674,7 +668,7 @@ namespace SkySpaceAgency.AppUI
                 bool shown = i < _stageRows.Count;
                 Show(_stages[i], shown);
                 if (!shown) continue;
-                _stageLabels[i].text = "S" + (i + 1) + " · stage " + _stageRows[i].stage;
+                _stageLabels[i].text = LiftStageNames.Name(i + 1, _stageRows[i].stage);
                 _stages[i].SetValue(Ui.Num((float)_stageRows[i].dv, "#,0").Replace(',', ' ') + " m/s");
                 _stages[i].SetFraction((float)(_stageRows[i].dv / max));
             }
@@ -838,11 +832,15 @@ namespace SkySpaceAgency.AppUI
                 "Spare delta-v kept on top of boostback + entry + landing, in percent (default 15). A bigger margin cuts the booster earlier and leaves the upper stage less. The Return pilot checks again at its own Start, with 10 %");
             g.Add(_returnMargin);
 
-            _returnStage = Tip(new AppDropdown("Separate at", new List<string> { "Auto" }, 0),
-                "The stage that separates the booster. Auto: the plan proposes the lowest one that drops an engine, keeps your control part and burns out inside the atmosphere. The list is the stage list of the last check, or else the vessel's stages");
+            _returnStage = Tip(new AppDropdown("Booster to recover", new List<string> { "Auto" }, 0),
+                "The piece to bring back, named as the stage list on the right names the stage it burns in (S1 fires first). Auto: the plan proposes the lowest one that drops an engine, keeps your control part and burns out inside the atmosphere");
             AppBind.Record(s.plan_return_stage.key);
             _returnStage.changed += i => { if (i >= 0 && i < _stageValues.Count) s.plan_return_stage.V = _stageValues[i]; };
             g.Add(_returnStage);
+            _returnStageNote = Ui.Label("", "ssa-lift-return__line");
+            _returnStageNote.AddToClassList("ssa-lift-return__line--warn");
+            _returnStageNote.style.display = DisplayStyle.None;
+            g.Add(_returnStageNote);
             _stageKey = null;
 
             g.Add(Ui.Label("If the booster and the goal clash", "ssa-field__label"));
@@ -888,7 +886,8 @@ namespace SkySpaceAgency.AppUI
 
         // The settings a plan depends on: when they change after a check, the shown plan is stale (the conflict choice is not one: the text follows it).
         static string Signature(LiftSettings s) => System.FormattableString.Invariant(
-            $"{s.plan_return_margin.V}|{s.plan_return_stage.V}|{s.target_Ap_km}|{s.heading.V}|{s.gravity_turn_pitch_kick_deg.V}|{s.gravity_turn_hold_time_s.V}|{s.goal.V}|{s.ascent_profile.V}");
+            $"{s.plan_return_margin.V}|{s.plan_return_stage.V}|{s.target_Ap_km}|{s.heading.V}|{s.gravity_turn_pitch_kick_deg.V}|{s.gravity_turn_hold_time_s.V}|{s.goal.V}|{s.ascent_profile.V}|") +
+            System.FormattableString.Invariant($"{s.start_altitude_km.V}|{s.mid_rotate_ratio.V}|{s.end_rotate_ratio.V}|{s.max_throttle.V}|{s.end_ascent_pc.V}");
 
         void OnCheckPlan()
         {
@@ -938,16 +937,17 @@ namespace SkySpaceAgency.AppUI
             }
         }
 
-        int ReadStageCount()
+        // The separations of the vessel for the "Booster to recover" list; null when there is no vessel or it cannot be read.
+        List<BoosterOption> ReadBoosters()
         {
             try
             {
                 var vc = Context.Plugin?.current_vessel?.VesselComponent;
-                return vc?.SimulationObject?.Staging?.StageCount ?? -1;
+                return vc == null ? null : LiftReturnReads.ReadBoosterOptions(vc);
             }
             catch (Exception)
             {
-                return -1;
+                return null;
             }
         }
 
@@ -995,7 +995,7 @@ namespace SkySpaceAgency.AppUI
                     pre = LiftReturnUiModel.NoPlan(_checkProblem);
                 LiftReturnLiveView view = LiftReturnUiModel.Live(live);
 
-                UpdateStageList(plan?.Result, running);
+                UpdateStageList(stale ? null : plan?.Result, running);
 
                 string key = pre.Key;
                 if (key != _preflightKey)
@@ -1041,25 +1041,25 @@ namespace SkySpaceAgency.AppUI
 
         string _preflightLinesKey, _liveLinesKey;
 
+        // The list is read from the vessel once a second while it can be seen, before any check; a current plan only says what Auto picks.
         void UpdateStageList(LiftReturnPlanResult result, bool running)
         {
-            StageChoices c;
-            int stored = _settings.plan_return_stage.V;
-            if (result != null && result.StageOptions.Count > 0)
-                c = LiftReturnUiModel.StageChoicesFor(result.StageOptions, result.Pick != null && result.Pick.Kind == BoosterPickKind.Proposed ? result.Pick.Stage : -1, stored);
-            else
+            if (!running && _advanced.Open && Time.realtimeSinceStartup >= _nextStageRead)
             {
-                if (!running && Time.realtimeSinceStartup >= _nextStageRead)
-                {
-                    _nextStageRead = Time.realtimeSinceStartup + 1;
-                    _stageCount = ReadStageCount();
-                }
-                c = LiftReturnUiModel.StageChoicesFromCount(_stageCount, stored);
+                _nextStageRead = Time.realtimeSinceStartup + 1;
+                _boosters = ReadBoosters();
             }
+            int? proposal = null;
+            BoosterPick pick = result?.Pick;
+            if (pick != null && pick.Kind == BoosterPickKind.Proposed) proposal = pick.Stage;
+            else if (pick != null && pick.Kind == BoosterPickKind.None && result.StageOptions.Count > 0) proposal = -1;
+            StageChoices c = LiftReturnUiModel.BoosterChoices(_boosters, proposal, _settings.plan_return_stage.V);
             if (c.Key == _stageKey) return;
             _stageKey = c.Key;
             _stageValues = c.Values;
             _returnStage.SetChoices(c.Labels, c.SelectedIndex);
+            _returnStageNote.text = c.Problem;
+            _returnStageNote.style.display = c.Problem.Length == 0 ? DisplayStyle.None : DisplayStyle.Flex;
         }
 
         static void SyncRows(AppInfoTable table, List<ReturnRow> rows, ref string labelsKey)

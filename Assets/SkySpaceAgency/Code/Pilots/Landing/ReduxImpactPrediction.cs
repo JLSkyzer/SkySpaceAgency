@@ -128,6 +128,22 @@ namespace SkySpaceAgency.Landing
             return null;
         }
 
+        // The player's click on "Turn on impact prediction": shows the prediction in both views and, only when the assumed attitude
+        // cannot work, sets it to Current. Returns false when the settings could not be saved to disk (they still apply now).
+        public static bool TurnOn()
+        {
+            var settings = KSP.Game.PersistentProfileManager.Settings;
+            if (settings == null)
+                return false;
+
+            settings.ShowImpactPredictionInMap = true;
+            settings.ShowImpactPredictionInFlight = true;
+            if (settings.ImpactPredictionAttitude != Redux.Simulation.ImpactPrediction.ImpactPredictionAttitude.Current
+                && settings.ImpactPredictionAttitude != Redux.Simulation.ImpactPrediction.ImpactPredictionAttitude.SAS)
+                settings.ImpactPredictionAttitude = Redux.Simulation.ImpactPrediction.ImpactPredictionAttitude.Current;
+            return KSP.Game.PersistentProfileManager.SaveChanges();
+        }
+
         // True when Redux's Assumed attitude follows SAS: then SAS's Retrograde mode makes it
         // predict exactly retrograde at entry, whatever the vessel is actually pointing at.
         public static bool FollowsSas()
