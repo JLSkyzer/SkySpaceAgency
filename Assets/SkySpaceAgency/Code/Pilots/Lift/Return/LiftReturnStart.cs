@@ -23,7 +23,9 @@ namespace SkySpaceAgency.Lift
         /// <param name="readPlace">The chosen return place of the active vessel, or null; called only when the option is on.</param>
         /// <param name="plan">The plan for that place; called only when there is one.</param>
         /// <param name="log">The sink for the log lines (called only when the option is on).</param>
-        public static LiftReturnStartOutcome Run(bool optionOn, Func<ReturnPlace> readPlace, Func<ReturnPlace, LiftReturnPlanResult> plan, Action<string> log)
+        /// <param name="airborne">The vessel is already flying: the plan never refuses then (the booster may be gone already, and a
+        /// stopped ascent has to be startable again).</param>
+        public static LiftReturnStartOutcome Run(bool optionOn, Func<ReturnPlace> readPlace, Func<ReturnPlace, LiftReturnPlanResult> plan, Action<string> log, bool airborne = false)
         {
             var outcome = new LiftReturnStartOutcome();
             if (!optionOn) return outcome;
@@ -55,7 +57,12 @@ namespace SkySpaceAgency.Lift
             if (outcome.Plan == null) return outcome;
             foreach (string line in outcome.Plan.Lines) Say(log, line);
             outcome.Refusal = outcome.Plan.RefusalText;
-            if (outcome.Refusal != null) Say(log, "return plan: the start is refused: " + outcome.Refusal);
+            if (outcome.Refusal != null && airborne)
+            {
+                Say(log, "return plan: the vessel is already flying, Lift starts anyway (" + outcome.Refusal + ")");
+                outcome.Refusal = null;
+            }
+            else if (outcome.Refusal != null) Say(log, "return plan: the start is refused: " + outcome.Refusal);
             return outcome;
         }
 

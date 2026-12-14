@@ -95,6 +95,7 @@ namespace SkySpaceAgency.AppUI
         int _timelineKey = -1;
         List<string> _steps = new();
         int _step = -1, _runDrops;
+        readonly PhaseProgress _progress = new(); // the timeline's fill of the current step
         bool _wasRunning;
         float _nextSlow, _nextHeat, _nextProfile;
         HudState _hud;
@@ -1036,6 +1037,37 @@ namespace SkySpaceAgency.AppUI
                 _step = step;
                 Page.SetTimeline(_steps, step);
             }
+            if (running)
+                Page.SetTimelineProgress(PhaseFill(p, step, mode));
+            else
+            {
+                _progress.Reset();
+                Page.SetTimelineProgress(0);
+            }
+        }
+
+        float PhaseFill(LandingPilot p, int step, LandingPilot.Mode mode)
+        {
+            var vessel = p.current_vessel;
+            if (vessel == null || step < 0 || step >= _steps.Count) return _progress.Value;
+            try
+            {
+                var readings = new LandReadings
+                {
+                    Now = GeneralTools.Current_UT,
+                    StartBurnUT = p.startBurn_UT,
+                    CoastEndUT = p.warp_to != null ? p.warp_to.UT : double.NaN,
+                    AltitudeM = p.altitude,
+                    SurfaceSpeed = vessel.VesselVehicle != null ? vessel.VesselVehicle.SurfaceSpeed : double.NaN,
+                    BurnedDv = p.burn_dV.burned_dV,
+                    PlannedDv = p.precision_phase != null ? p.precision_phase.PlannedDeltaV : double.NaN,
+                };
+                return LandPhases.Progress(_progress, step + "|" + _steps[step], _steps[step], mode, readings);
+            }
+            catch (Exception)
+            {
+                return _progress.Value;
+            }
         }
 
         public IReadOnlyList<string> Steps => _steps;
@@ -1126,6 +1158,7 @@ namespace SkySpaceAgency.AppUI
             _step = 1;
             _timelineKey = -2;
             Page.SetTimeline(_steps, _step);
+            Page.SetTimelineProgress(0.4f);
             Page.Actions.SetNote(LandPhases.Hint(LandPhases.PreBrake));
             MainButton.Text = "Landing…";
             MainButton.SetEnabled(true);

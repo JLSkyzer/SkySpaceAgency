@@ -112,6 +112,25 @@ namespace SkySpaceAgency.Landing
             return true;
         }
 
+        // How far from the target the booster came down (the figure every later tuning needs).
+        void LogDistanceToTarget()
+        {
+            try
+            {
+                var body = current_vessel.VesselComponent.Orbit.referenceBody;
+                Vector3d r = current_vessel.VesselComponent.Orbit.GetRelativePositionAtUTZup(GeneralTools.Current_UT);
+                PrecisionContext.GameLatLon(body, r, out double lat, out double lon);
+                double miss = HaversineDistanceMeters(lat, lon, TargetLatitude, TargetLongitude, body.radius);
+                logger.LogInfo(string.Format(CultureInfo.InvariantCulture,
+                    "[Landing] boost-back: landed {0:0.0} m from the target: at ({1:0.00000}, {2:0.00000}), target ({3:0.00000}, {4:0.00000})",
+                    miss, lat, lon, TargetLatitude, TargetLongitude));
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning("[Landing] boost-back: distance to the target not read: " + e.Message);
+            }
+        }
+
         // Every frame in BoostBack or AtmoReentry, before the controller: 1x, and our heat guard's
         // throttle handed to the entry guidance while the guard is on.
         void UpdateBoostBack()

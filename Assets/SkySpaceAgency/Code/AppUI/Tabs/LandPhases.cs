@@ -20,9 +20,19 @@ namespace SkySpaceAgency.AppUI
         BoostBack,
     }
 
+    /// <summary>What the Land timeline reads to fill its current phase. NaN: not known.</summary>
+    public struct LandReadings
+    {
+        public double Now, StartBurnUT;
+        public double CoastEndUT;          // where the pilot's warp goes (the reentry coast)
+        public double AltitudeM, SurfaceSpeed;
+        public double BurnedDv;            // the run's burned Δv so far
+        public double PlannedDv;           // the planned burn's Δv (precision and deorbit phases)
+    }
+
     /// <summary>
-    /// The Land tab's phase timeline: the steps of each kind of landing, and which one a
-    /// LandingPilot.Mode is in. Pure, tested in EditMode.
+    /// The Land tab's phase timeline: the steps of each kind of landing, which one a
+    /// LandingPilot.Mode is in, and how far through it the run is. Pure, tested in EditMode.
     /// </summary>
     public static class LandPhases
     {
@@ -133,6 +143,41 @@ namespace SkySpaceAgency.AppUI
                 default: i0 = 0; break;
             }
             return i0 < 0 ? 0 : i0;
+        }
+
+        /// <summary>
+        /// How far through the step the run is: the burned share of a planned burn, the time to the
+        /// braking burn or to the end of the coast, the speed braked off, the altitude left to the
+        /// ground. 0 where nothing says (calibration, jettison, a dropped stage).
+        /// </summary>
+        public static float Progress(PhaseProgress progress, string key, string step, LandingPilot.Mode mode,
+            in LandReadings r)
+        {
+            switch (mode)
+            {
+                case LandingPilot.Mode.OrbitPrep:
+                case LandingPilot.Mode.PlaneChange:
+                case LandingPilot.Mode.Deorbit:
+                case LandingPilot.Mode.MidCourse:
+                case LandingPilot.Mode.PreBrake:
+                    return r.PlannedDv > 0 ? progress.Over(key, r.BurnedDv, r.PlannedDv) : progress.Set(key, 0);
+                case LandingPilot.Mode.Pause:
+                case LandingPilot.Mode.QuickWarp:
+                case LandingPilot.Mode.RotationWarp:
+                case LandingPilot.Mode.Waiting:
+                    return step == Warp ? progress.Toward(key, r.Now, r.StartBurnUT) : progress.Set(key, 0);
+                case LandingPilot.Mode.ReentryCoast:
+                    return progress.Toward(key, r.Now, r.CoastEndUT);
+                case LandingPilot.Mode.Brake:
+                    return step == Brake ? progress.Toward(key, r.SurfaceSpeed, 0) : progress.Set(key, 0);
+                case LandingPilot.Mode.AeroCoast:
+                case LandingPilot.Mode.AtmoReentry:
+                case LandingPilot.Mode.Parachute:
+                case LandingPilot.Mode.TouchDown:
+                    return progress.Toward(key, r.AltitudeM, 0);
+                default:
+                    return progress.Set(key, 0);
+            }
         }
 
         /// <summary>The compact bar's phase name, or the action bar's hint, for a step.</summary>

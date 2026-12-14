@@ -5,6 +5,16 @@ using UnityEngine;
 
 namespace SkySpaceAgency.AppUI
 {
+    /// <summary>What the Rendezvous timeline reads to fill its current step. NaN: not known.</summary>
+    public struct RendezvousReadings
+    {
+        public double Now, BurnUT, BurnDv;    // the planned burn being flown or waited for
+        public double TanksDv;                // the Δv left in the vessel
+        public double ArrivalUT;              // at the stand-off point
+        public double DockDistance;           // m, while docking
+        public double TransferShare;          // the transfer's steps flown, 0..1 (the chained leg)
+    }
+
     /// <summary>
     /// The Rendezvous tab's phase timeline, from RendezvousPilot's real phases (RvPhase, then the
     /// docking guidance's DockPhase). Pure, tested in EditMode.
@@ -12,6 +22,33 @@ namespace SkySpaceAgency.AppUI
     public static class RendezvousTabPhases
     {
         public const string Transfer = "Transfer";
+
+        /// <summary>
+        /// The timeline's fill of a step: the coast toward the arrival, the distance closed toward the
+        /// hold the step leads to (or the contact), the transfer's steps flown; a burn step is given by
+        /// burn. 0 where nothing says (Plan, Align).
+        /// </summary>
+        public static float Progress(PhaseProgress progress, BurnStepProgress burn, string key, string step,
+            in RendezvousReadings r)
+        {
+            switch (step)
+            {
+                case Transfer:
+                    return progress.Set(key, r.TransferShare);
+                case "Plane match":
+                case "Intercept":
+                case "Brake 200 m":
+                    return burn.Update(key, r.Now, r.BurnUT, r.TanksDv, r.BurnDv);
+                case "Coast":
+                    return progress.Toward(key, r.Now, r.ArrivalUT);
+                case "Hold 50 m":
+                    return progress.Toward(key, r.DockDistance, 50);
+                case "Hold 10 m":
+                    return progress.Toward(key, r.DockDistance, 0);
+                default:
+                    return progress.Set(key, 0);
+            }
+        }
 
         // Rendezvous + dock: the plan, its burns (Phasing and Intercept are one burn, RendezvousFlight.PhaseOf),
         // the coast (PhasingWait, with the correction), the brake at the 200 m stand-off, the guidance's holds.

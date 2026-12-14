@@ -88,4 +88,14 @@ public class LiftReturnStartTests
         var outcome = LiftReturnStart.Run(true, () => Pad, p => PlanWith("Return plan: no booster stage"), line => throw new InvalidOperationException("sink"));
         Assert.AreEqual("Return plan: no booster stage", outcome.Refusal);
     }
+
+    [Test]
+    public void AlreadyFlying_ThePlanNeverRefusesTheStart()
+    {
+        var log = new System.Collections.Generic.List<string>();
+        var outcome = LiftReturnStart.Run(true, () => Pad, p => PlanWith("Return plan: no booster stage"), log.Add, airborne: true);
+        Assert.IsNull(outcome.Refusal);
+        Assert.IsNotNull(outcome.Plan);
+        Assert.IsTrue(log.Exists(l => l.Contains("already flying")));
+    }
 }

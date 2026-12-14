@@ -131,6 +131,11 @@ namespace SkySpaceAgency.AppUI
         string _drawnSite;
         string _site = "";
         float _atmoKm = -1;
+        AscentBody _body = AscentBody.Kerbin, _drawnBody = AscentBody.Kerbin;
+        float _drawnThrottle = -1;
+
+        // the timeline's fill of the current phase
+        readonly PhaseProgress _progress = new();
 
         // ------------------------------------------------------------------ build
 
@@ -634,6 +639,7 @@ namespace SkySpaceAgency.AppUI
                 _timeToAp.SetValue(Duration(orbit.TimeToAp));
                 _atmoKm = body != null && body.hasAtmosphere ? (float)(body.atmosphereDepth / 1000) : -1;
                 _site = body != null ? body.Name : "";
+                if (body != null) _body = ReadBody(body, vc.Latitude);
                 ReadStages(vc);
                 RecordFlown(vc, radius);
             }
@@ -641,6 +647,17 @@ namespace SkySpaceAgency.AppUI
             {
                 // A vessel between two states (scene change, staging): the next frame reads it again.
             }
+        }
+
+        // What the predicted trajectory is flown with: the body, and the speed its rotation gives the
+        // launch site along the heading (rounded, so that the curve is not redone as the latitude creeps).
+        AscentBody ReadBody(KSP.Sim.impl.CelestialBodyComponent body, double latitude)
+        {
+            double period = Math.Abs(body.rotationPeriod);
+            double speed = period > 0 && !double.IsInfinity(period)
+                ? 2 * Math.PI / period * body.radius * Math.Cos(latitude * Math.PI / 180) * Math.Sin(_settings.heading.V * Math.PI / 180)
+                : 0;
+            return new AscentBody(body.radius, body.gravParameter, Math.Round(speed / 5) * 5);
         }
 
         static string Duration(double s)
@@ -776,9 +793,50 @@ namespace SkySpaceAgency.AppUI
             bool vertical = LiftPhases.IsVerticalClimb(profile, float.IsNaN(_altKm) ? 0 : _altKm, s.start_altitude_km.V, _gtPhase);
             bool endedOk = !running && pilot != null && pilot.result_ok && !string.IsNullOrEmpty(pilot.end_status);
             int index = LiftPhases.Index(_steps, status, vertical, endedOk);
-            if (index == _timelineIndex) return;
-            _timelineIndex = index;
-            Page?.SetTimeline(_steps, index);
+            if (index != _timelineIndex)
+            {
+                _timelineIndex = index;
+                Page?.SetTimeline(_steps, index);
+            }
+            Page?.SetTimelineProgress(running ? PhaseFill(index, profile) : NoFill());
+        }
+
+        float NoFill()
+        {
+            _progress.Reset();
+            return 0;
+        }
+
+        float PhaseFill(int index, AscentProfile profile)
+        {
+            var cv = Context.Plugin?.current_vessel;
+            var vc = cv?.VesselComponent;
+            if (vc == null || index < 0 || index >= _steps.Count) return _progress.Value;
+            try
+            {
+                var orbit = vc.Orbit;
+                double radius = orbit.referenceBody.radius;
+                var window = _pilot.transfer?.Window;
+                var readings = new LiftReadings
+                {
+                    AltitudeKm = _altKm,
+                    ApoapsisKm = (orbit.Apoapsis - radius) / 1000,
+                    PeriapsisKm = (orbit.Periapsis - radius) / 1000,
+                    TargetKm = _settings.target_Ap_km,
+                    AtmosphereKm = _atmoKm,
+                    StartAltitudeKm = _settings.start_altitude_km.V,
+                    GravityTurnProfile = profile == AscentProfile.GravityTurn,
+                    VerticalSpeed = cv.VesselVehicle != null ? cv.VesselVehicle.VerticalSpeed : double.NaN,
+                    KickSpeed = _settings.gravity_turn_kick_speed_mps.V,
+                    Now = GeneralTools.Current_UT,
+                    LaunchUT = window != null ? window.LaunchUT : double.NaN,
+                };
+                return LiftPhases.Progress(_progress, index + "|" + _steps[index], _steps[index], readings);
+            }
+            catch (Exception)
+            {
+                return _progress.Value;
+            }
         }
 
         // ---- the profile view: redrawn when its data changed ----
@@ -795,8 +853,11 @@ namespace SkySpaceAgency.AppUI
                          || (vessel.HasValue && Vector2.Distance(vessel.Value, _drawnVessel.Value) > Mathf.Max(0.05f, target * 0.003f));
             if (!moved && guided == _drawnGuided && target == _drawnTarget && s.start_altitude_km.V == _drawnStart
                 && s.mid_rotate_altitude_km == _drawnMid && s.end_rotate_altitude_km == _drawnEnd
-                && _atmoKm == _drawnAtmo && _flown.Count == _drawnFlown && _site == _drawnSite)
+                && _atmoKm == _drawnAtmo && _flown.Count == _drawnFlown && _site == _drawnSite
+                && _body.Equals(_drawnBody) && s.max_throttle.V == _drawnThrottle)
                 return;
+            _drawnBody = _body;
+            _drawnThrottle = s.max_throttle.V;
             _drawnGuided = guided;
             _drawnTarget = target;
             _drawnStart = s.start_altitude_km.V;
@@ -807,7 +868,7 @@ namespace SkySpaceAgency.AppUI
             _drawnVessel = vessel;
             _drawnSite = _site;
             _profileView.SetData(guided, s.start_altitude_km.V, s.mid_rotate_altitude_km, s.end_rotate_altitude_km,
-                target, _atmoKm, _flown, vessel, _site);
+                target, _atmoKm, _flown, vessel, _site, _body, s.max_throttle.V);
         }
 
         void UpdateNote()
@@ -1101,7 +1162,6 @@ namespace SkySpaceAgency.AppUI
             s.destination_Ap_km.V = 100;
             s.heading.V = 90;
             s.start_altitude_km.V = 1;
-            // A curve that climbs to about 94 km at the plot's edge, as the mockup's (45 deg at 41 km).
             s.mid_rotate_ratio.V = 0.4f;
             s.end_rotate_ratio.V = 1f;
             s.coasting_warp.V = true;
@@ -1129,6 +1189,7 @@ namespace SkySpaceAgency.AppUI
             _status.Progress.style.display = DisplayStyle.None;
 
             // A flown path along the first part of the planned curve, the vessel at 18.4 km.
+            // (A steep profile: 45 deg at 41 km.)
             var planned = LiftProfileModel.PlannedPath(s.start_altitude_km.V, s.mid_rotate_altitude_km, s.end_rotate_altitude_km, 100, 168);
             _flown.Clear();
             foreach (var p in planned)
@@ -1142,6 +1203,7 @@ namespace SkySpaceAgency.AppUI
             _steps = LiftPhases.Steps(LiftGoal.Orbit, true, true);
             _timelineIndex = 1;
             Page.SetTimeline(_steps, 1);
+            Page.SetTimelineProgress(0.4f);
             Page.Actions.SetNote("Next: coast at 41 km · stage 1 dry in 0:38");
             _main.Text = "Running…";
             _main.SetEnabled(true);

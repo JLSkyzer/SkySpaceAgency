@@ -170,6 +170,7 @@ namespace SkySpaceAgency.Lift
         // (never written into the player's setting).
         int ap_override_km = -1;
         public int target_Ap_km => ap_override_km > 0 ? ap_override_km : destination_Ap_km.V;
+        internal int ApOverrideKm => ap_override_km;
 
         public void SetApOverride(int km)
         {

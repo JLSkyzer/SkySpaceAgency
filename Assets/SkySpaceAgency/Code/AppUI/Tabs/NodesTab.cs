@@ -58,6 +58,8 @@ namespace SkySpaceAgency.AppUI
         bool _sample;
         string[] _steps;
         int _phase = -1;
+        readonly PhaseProgress _progress = new(); // the timeline's fill of the current phase
+        float _noseAngle = float.NaN;             // nose to the maneuver vector (degrees)
         bool? _infoHasNode;
         bool? _holding;
         string _hudPhase = "";
@@ -348,6 +350,13 @@ namespace SkySpaceAgency.AppUI
                 phase = NodesLogic.Phase(pilot.mode, before, closed, out steps);
             }
             SetPhase(steps, phase);
+            if (pilot.isRunning)
+                Page.SetTimelineProgress(PhaseFill(pilot, vessel, phase + "|" + steps[phase], steps[phase], now, required, left));
+            else
+            {
+                _progress.Reset();
+                Page.SetTimelineProgress(0);
+            }
             _hudPhase = pilot.isRunning ? steps[phase] : "Ready";
 
             Page.Actions.SetNote(pilot.isRunning
@@ -355,6 +364,29 @@ namespace SkySpaceAgency.AppUI
                 : first != null
                     ? $"Next: node 1 {NodesLogic.When(first.Time - now)} · {NodesLogic.Speed(first.BurnRequiredDV)} m/s"
                     : "Plot a node on the map, or circularize at Ap / Pe");
+        }
+
+        float PhaseFill(NodeExPilot pilot, SkySpaceAgency.KSPService.KSPVessel vessel, string key, string step,
+            double now, double required, double left)
+        {
+            var exec = pilot.execute_node;
+            var sub = pilot.current_executor.sub_controler;
+            double angle = double.NaN;
+            if (sub is TurnTo turn) angle = turn.angle;
+            else if (pilot.mode == NodeExPilot.Mode.TargetOrbit) angle = _noseAngle;
+            var readings = new NodeReadings
+            {
+                Now = now,
+                IgnitionUT = exec != null
+                    ? NodesLogic.IgnitionUT(Settings.start_mode.V, exec.Time, exec.BurnDuration, Settings.start_before.V)
+                    : double.NaN,
+                NodeUT = exec != null ? exec.Time : double.NaN,
+                AttitudeAngle = angle,
+                RequiredDv = required,
+                DvLeft = left,
+                ClosedLoopDvLeft = BurnReads.ClosedLoopDeltaV(sub as TargetOrbitBurn, vessel.VesselComponent, now),
+            };
+            return NodesLogic.Progress(_progress, key, pilot.mode, step, readings);
         }
 
         void UpdateNodeInfo(ManeuverNodeData node, double now)
@@ -401,6 +433,7 @@ namespace SkySpaceAgency.AppUI
                 Vector3d nose = (ru.localRotation * Vector3.up).normalized;
                 pitch = 90 - (float)Vector3d.Angle(up.vector, nose);
             }
+            _noseAngle = has ? angle : float.NaN;
             Burn.Set(has, angle, dir, pitch, TurnToSettings.max_angle_maneuver.V);
         }
 
@@ -485,6 +518,7 @@ namespace SkySpaceAgency.AppUI
             HoldButton.Text = "Hold";
 
             SetPhase(NodesLogic.NodeSteps, 3);
+            Page.SetTimelineProgress(126f / 412f);
             Page.Actions.SetNote("The engine is cut before any rails warp, never during a burn");
             MainButton.Text = "Running…";
             MainButton.SetEnabled(true);

@@ -60,6 +60,8 @@ namespace SkySpaceAgency.AppUI
         string _timelineKey = "";
         readonly List<string> _phases = new List<string>();
         int _phase;
+        // The timeline's fill of the current burn's step: the wait for its node, then its Δv.
+        readonly PhaseProgress _waited = new(), _burned = new(), _progress = new();
         bool _sample;   // ShowSample's values stay (the harness may tick)
         readonly HudState _hud = new HudState { Pilot = "ORBIT" };
 
@@ -480,6 +482,31 @@ namespace SkySpaceAgency.AppUI
             var phases = PhasesFor(labels);
             int current = PhaseIndex(phases.Count, OrbitPlanRun.Active, OrbitPlanRun.Sequence?.StepsStarted ?? 0, OrbitPlanRun.Status);
             SetPhases(phases, current);
+            Page.SetTimelineProgress(PhaseFill());
+        }
+
+        float PhaseFill()
+        {
+            if (!OrbitPlanRun.Active || _phase < 0 || _phase >= _phases.Count)
+            {
+                _waited.Reset();
+                _burned.Reset();
+                _progress.Reset();
+                return 0;
+            }
+            string key = _phase + "|" + _phases[_phase];
+            var pilot = NodePilot;
+            var vessel = Context.Plugin?.current_vessel?.VesselComponent;
+            var node = pilot?.execute_node;
+            if (node == null || vessel == null || !pilot.isRunning || pilot.mode == NodeExPilot.Mode.NextStep)
+                return _progress.Set(key, 0);
+            double now = KTools.GeneralTools.Current_UT;
+            var sub = pilot.current_executor.sub_controler;
+            double left = sub is BurnManeuver burn && burn.remaining_dv > 0
+                ? burn.remaining_dv
+                : BurnReads.ClosedLoopDeltaV(sub as TargetOrbitBurn, vessel, now);
+            return _progress.Set(key, PhaseProgress.WaitThenBurn(
+                _waited.Toward(key, now, node.Time), _burned.Toward(key, left, 0), true));
         }
 
         void SetPhases(List<string> phases, int current)

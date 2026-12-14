@@ -6,6 +6,15 @@ using UnityEngine;
 
 namespace SkySpaceAgency.AppUI
 {
+    /// <summary>What the NODES timeline reads to fill its current phase. NaN: not known.</summary>
+    public struct NodeReadings
+    {
+        public double Now, IgnitionUT, NodeUT;
+        public double AttitudeAngle;          // degrees from the nose to the burn direction
+        public double RequiredDv, DvLeft;     // an open-loop node burn
+        public double ClosedLoopDvLeft;       // a closed-loop burn
+    }
+
     /// <summary>
     /// The NODES tab's pure logic (tested in EditMode): node labels and times, the phase of the node
     /// executor on the timeline, the ignition time of each start mode, and the burn view's geometry.
@@ -34,6 +43,32 @@ namespace SkySpaceAgency.AppUI
                     return closedLoop == TargetOrbitBurn.Mode.Warp ? 0 : closedLoop == TargetOrbitBurn.Mode.Align ? 1 : 2;
                 case NodeExPilot.Mode.NextStep: steps = ClosedLoopSteps; return 3;
                 default: steps = NodeSteps; return 0;
+            }
+        }
+
+        /// <summary>
+        /// How far through the step the run is: the turn still to make, the time to ignition or to the
+        /// node, the Δv burned. 0 where nothing says (Done).
+        /// </summary>
+        public static float Progress(PhaseProgress progress, string key, NodeExPilot.Mode mode, string step, in NodeReadings r)
+        {
+            bool closedLoop = mode == NodeExPilot.Mode.Circularize || mode == NodeExPilot.Mode.TargetOrbit;
+            switch (step)
+            {
+                case "Align":
+                    // 0 is "not measured yet": the turn controller's angle before its first frame.
+                    return progress.Toward(key, r.AttitudeAngle > 0 ? r.AttitudeAngle : double.NaN, 0);
+                case "Warp to node":
+                case "Ignite":
+                    return progress.Toward(key, r.Now, r.IgnitionUT);
+                case "Warp":
+                    return progress.Toward(key, r.Now, r.NodeUT);
+                case "Burn":
+                    return closedLoop
+                        ? progress.Toward(key, r.ClosedLoopDvLeft, 0)
+                        : progress.Set(key, Applied(r.RequiredDv, r.DvLeft));
+                default:
+                    return progress.Set(key, 0);
             }
         }
 

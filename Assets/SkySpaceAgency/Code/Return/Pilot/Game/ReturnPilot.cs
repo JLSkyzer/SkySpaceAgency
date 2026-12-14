@@ -57,9 +57,10 @@ namespace SkySpaceAgency.Return.Pilot.Game
         public static ReturnPilot Instance { get; private set; }
 
         /// <summary>The throttle of the main engine during the flip: enough for the gimbal to help, hardly any push.</summary>
-        public const double FlipThrottle = 0.05;
-        // Engines whose lowest throttle is above this share of their thrust push too hard for the flip.
-        const double FlipMaxMinThrustFraction = 0.15;
+        // The flip's push: an acceleration to give, raised while the nose turns too slowly (FlipAssist).
+        readonly FlipAssist flip_assist = new FlipAssist();
+        double flip_log_UT = double.NaN;
+        bool flip_rcs_was_on;
         bool flip_powered, flip_rcs_set;
 
         readonly ILogger logger = ModIdentity.Logger("Return");
@@ -265,16 +266,22 @@ namespace SkySpaceAgency.Return.Pilot.Game
             refusals.Clear();
             StartRefusal = null;
 
+            // Started from a paused game (the pause on taking the booster): the start unpauses, and pauses again if it is refused.
+            bool was_paused = false;
+            try { was_paused = GamePaused(); if (was_paused) TimeWarpTools.SetIsPaused(false); }
+            catch (Exception e) { logger.LogWarning("[Return] unpause failed: " + e.Message); }
             try
             {
                 if (!Prepare(out VesselComponent vessel, out string refusal, out List<string> all))
                 {
                     SetRefusal(refusal, all);
+                    if (was_paused) TimeWarpTools.SetIsPaused(true);
                     return false;
                 }
             }
             catch (Exception e)
             {
+                if (was_paused) try { TimeWarpTools.SetIsPaused(true); } catch (Exception) { }
                 logger.LogError($"[Return] start failed: {e}");
                 SetRefusal($"internal error while reading the game ({e.GetType().Name}: {e.Message})", null);
                 return false;
@@ -526,6 +533,8 @@ namespace SkySpaceAgency.Return.Pilot.Game
         void StartFlipAids(VesselComponent vessel)
         {
             flip_powered = false;
+            flip_log_UT = double.NaN;
+            flip_assist.Begin(0);
             try
             {
                 double min = 0, max = 0;
@@ -535,10 +544,13 @@ namespace SkySpaceAgency.Return.Pilot.Game
                     min += e.MinThrust;
                     max += e.MaxThrust;
                 }
-                flip_powered = max > 0 && min / max <= FlipMaxMinThrustFraction;
+                double base_throttle = FlipAssist.BaseThrottle(min, max, vessel.totalMass);
+                flip_assist.Begin(base_throttle);
+                flip_powered = base_throttle > 0;
                 logger.LogInfo(flip_powered
-                    ? string.Format(Inv, "[Return] flip: a small push of the main engine (throttle {0:0.00}) once the upper stage is {1:0} m away", FlipThrottle, gate_params.FlipStandoffMeters)
-                    : string.Format(Inv, "[Return] flip: rotation only (the engines cannot throttle low: minimum {0:0} of {1:0} kN)", min, max));
+                    ? string.Format(Inv, "[Return] flip: a small push of the main engine once the upper stage is {0:0} m away: throttle {1:0.00} to start ({2:0} to {3:0} kN, {4:0.0} t), more while the turn is slow",
+                        gate_params.FlipStandoffMeters, base_throttle, min, max, vessel.totalMass)
+                    : string.Format(Inv, "[Return] flip: rotation only (the engines cannot push gently: minimum {0:0} of {1:0} kN)", min, max));
             }
             catch (Exception e)
             {
@@ -546,6 +558,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
             }
             try
             {
+                flip_rcs_was_on = DockingParts.RcsState(vessel) == KSPActionGroupState.True;
                 DockingParts.SetRcs(vessel, true);
                 flip_rcs_set = true;
                 logger.LogInfo("[Return] flip: RCS on");
@@ -553,12 +566,35 @@ namespace SkySpaceAgency.Return.Pilot.Game
             catch (Exception e) { logger.LogWarning("[Return] flip: RCS not switched on: " + e.Message); }
         }
 
+        // The throttle cap of the flip, every time the burn asks for it.
+        double FlipCap()
+        {
+            double now = SafeUT();
+            bool pushing = false;
+            try { pushing = FireGate().Open; } catch (Exception) { }
+            double error = boost != null ? boost.AttitudeErrorDeg : double.NaN;
+            double throttle = flip_assist.Step(now, error, pushing);
+            if (double.IsNaN(flip_log_UT) || now - flip_log_UT >= 2)
+            {
+                flip_log_UT = now;
+                logger.LogInfo(string.Format(Inv, "[Return] flip: {0:0}° to go, throttle {1:0.00}{2}, turning {3:0.0}°/s",
+                    error, throttle, pushing ? "" : " (held by the gate)", flip_assist.RateDps));
+            }
+            return throttle;
+        }
+
         void RestoreFlipRcs()
         {
             if (!flip_rcs_set)
                 return;
             flip_rcs_set = false;
-            try { DockingParts.RestoreRcs(OwnVesselStop.Find(vessel_id)); }
+            try
+            {
+                VesselComponent own = OwnVesselStop.Find(vessel_id);
+                DockingParts.RestoreRcs(own);
+                // A group never used reads as neither on nor off, which the restore above leaves alone: off again.
+                if (!flip_rcs_was_on) own?.SetActionGroup(KSPActionGroup.RCS, false);
+            }
             catch (Exception e) { logger.LogWarning("[Return] flip: RCS not restored: " + e.Message); }
         }
 
@@ -627,7 +663,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
                 TargetLatitude = () => place.Latitude,
                 TargetLongitude = () => place.Longitude,
                 PoweredFlip = () => state.Phase == ReturnPhase.Flip && flip_powered,
-                ThrottleCap = () => state.Phase == ReturnPhase.Flip ? FlipThrottle : 1,
+                ThrottleCap = () => state.Phase == ReturnPhase.Flip ? FlipCap() : 1,
                 MaxAccel = context_max_accel,
                 MayFire = () => FireGate().Open,
                 MayTurn = () => state.Phase == ReturnPhase.Flip || state.Phase == ReturnPhase.Boostback,

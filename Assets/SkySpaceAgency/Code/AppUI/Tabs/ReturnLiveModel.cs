@@ -95,6 +95,24 @@ namespace SkySpaceAgency.AppUI
             return Math.Max(0, Math.Min(1, pathProgress));
         }
 
+        // ---- the timeline ----
+
+        /// <summary>
+        /// How far through the timeline's step the run is: the coast, the entry and the landing burn from the pilot's path
+        /// progress (an estimate from the altitude); the Boostback step's first half from the share of the boostback Δv spent,
+        /// its second half from the coast. 0 where the pilot gives no figure (separation, clearance, flip).
+        /// </summary>
+        public static float PhaseFill(ReturnPhase phase, double pathProgress, float boostbackSpent)
+        {
+            if (phase == ReturnPhase.Boostback) return 0.5f * PhaseProgress.Clamp(boostbackSpent);
+            if (phase != ReturnPhase.Coast && phase != ReturnPhase.EntryBurn && phase != ReturnPhase.Descent
+                && phase != ReturnPhase.LandingBurn)
+                return 0;
+            ReturnProgress.Range(phase, out double from, out double to);
+            float within = PhaseProgress.Between(from, pathProgress, to);
+            return phase == ReturnPhase.Coast ? 0.5f + 0.5f * within : within;
+        }
+
         // ---- the planned switches ----
 
         public const string PlannedSwitchesNote =

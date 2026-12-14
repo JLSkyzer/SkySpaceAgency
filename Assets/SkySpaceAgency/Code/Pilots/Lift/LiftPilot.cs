@@ -103,6 +103,9 @@ namespace SkySpaceAgency.Lift
             if (return_cut != null && Landing.LandingPilot.reset_by_vessel_change && return_cut.SurvivesVesselChange(current_vessel))
                 return;
             stop_cause = SkySpaceAgencyPlugin.CurrentResetCause;
+            // A universe or vessel change after our booster left: keep what is needed to go on once the player is back.
+            if (isRunning && booster_left && stop_cause != null && stop_cause != ResetCause.AnotherPilot)
+                KeepForResume(stop_cause.Value);
             try
             {
                 isRunning = false;
@@ -218,8 +221,74 @@ namespace SkySpaceAgency.Lift
             }
         }
 
+        // R4: after the booster's separation the player flies the booster (Redux reloads the universe, which stops this pilot);
+        // back on the upper stage, the run goes on from the step it was in.
+        sealed class LiftResume
+        {
+            public LiftStatus Status;
+            public int ApOverrideKm;
+            public LiftTransferPlan Transfer;
+        }
+
+        bool booster_left;
+        LiftResume resume_ticket, pending_resume;
+
+        void OnBoosterSeparated()
+        {
+            booster_left = true;
+            try { SkySpaceAgency.Return.Session.BoosterSessionGlue.Separated(SkySpaceAgency.Return.Session.BoosterSessionGlue.VesselId(current_vessel?.GetActiveSimVessel())); }
+            catch (System.Exception e) { logger.LogWarning($"[Lift] return: the separation was not handed to the session ({e.GetType().Name}: {e.Message})"); }
+        }
+
+        void KeepForResume(ResetCause cause)
+        {
+            resume_ticket = new LiftResume { Status = status, ApOverrideKm = settings.ApOverrideKm, Transfer = transfer };
+            logger.LogInfo($"[Lift] stopped by {cause} during {status}: kept to go on once back on this stage");
+        }
+
+        /// <summary>Back in the mission on the upper stage (BoosterSession): the stopped run starts again where it was.</summary>
+        internal void ResumeAfterReturn()
+        {
+            if (resume_ticket == null)
+            {
+                logger.LogInfo("[Lift] nothing to go on with (the run was not stopped by the booster's flight)");
+                return;
+            }
+            pending_resume = resume_ticket;
+            resume_ticket = null;
+            isRunning = false;
+            isRunning = true;
+        }
+
+        void Resume(LiftResume kept)
+        {
+            return_plan = null;
+            return_cut = null;
+            return_final = null;
+            return_arm_note = null;
+            pending_return_refusal = null;
+            settings.SetApOverride(kept.ApOverrideKm);
+            transfer = kept.Transfer;
+            ascent_guided.transfer_plan = kept.Transfer != null && kept.Transfer.Ready ? kept.Transfer : null;
+            LiftGoal goal = transfer?.Goal ?? settings.goal.V;
+            run_profile = LiftGoalRules.ProfileFor(goal, settings.ascent_profile.V);
+            run_ascent = ControllerFor(run_profile);
+            start_note = null;
+            logger.LogInfo($"[Lift] going on after the booster's flight: {kept.Status}, goal {goal}");
+            status = kept.Status;
+        }
+
         void OnStartController()
         {
+            booster_left = false;
+            LiftResume kept = pending_resume;
+            pending_resume = null;
+            if (kept != null)
+            {
+                Resume(kept);
+                return;
+            }
+            resume_ticket = null;
             transfer = null;
             ascent_guided.transfer_plan = null;
             LiftGoal goal = settings.goal.V;
@@ -355,7 +424,8 @@ namespace SkySpaceAgency.Lift
                 LiftReturnStartOutcome outcome = LiftReturnStart.Run(settings.plan_return.V,
                     () => LiftReturnReads.ReadPlace(out _),
                     place => (return_plan = LiftReturnPlan.Build(current_vessel?.VesselComponent, settings, place)).Result,
-                    line => logger.LogInfo("[Lift] " + line));
+                    line => logger.LogInfo("[Lift] " + line),
+                    current_vessel?.VesselComponent != null && !current_vessel.VesselComponent.LandedOrSplashed);
                 pending_return_refusal = outcome.Refusal;
             }
             catch (System.Exception e)
@@ -577,6 +647,8 @@ namespace SkySpaceAgency.Lift
                 {
                     return_final = cut.Snapshot();
                     return_cut = null;
+                    if (return_final.State == LiftReturnLiveState.Separated)
+                        OnBoosterSeparated();
                 }
             }
 

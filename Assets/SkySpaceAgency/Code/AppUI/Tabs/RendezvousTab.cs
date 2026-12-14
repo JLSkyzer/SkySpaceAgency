@@ -68,6 +68,9 @@ namespace SkySpaceAgency.AppUI
         bool _budgetOk = true;
         float _nextRefresh, _nextLists;
         int _lastIndex;
+        // The timeline's fill of the current step.
+        readonly PhaseProgress _progress = new();
+        readonly BurnStepProgress _burn = new();
         IReadOnlyList<string> _steps_ = RendezvousTabPhases.Full;
         readonly HudState _hud = new HudState { Pilot = "RENDEZVOUS" };
 
@@ -774,11 +777,41 @@ namespace SkySpaceAgency.AppUI
             }
             index = Mathf.Clamp(index, 0, steps.Count - 1);
             string key = string.Join("|", steps) + "#" + index;
-            if (key == _timelineKey) return;
-            _timelineKey = key;
-            _steps_ = steps;
-            _lastIndex = index;
-            Page.SetTimeline(steps, index);
+            if (key != _timelineKey)
+            {
+                _timelineKey = key;
+                _steps_ = steps;
+                _lastIndex = index;
+                Page.SetTimeline(steps, index);
+            }
+            Page.SetTimelineProgress(PhaseFill(p, steps[index], index));
+        }
+
+        float PhaseFill(RendezvousPilot p, string step, int index)
+        {
+            var t = Transfer;
+            bool leg = step == RendezvousTabPhases.Transfer;
+            if (leg ? t == null || !t.isRunning : !p.isRunning)
+            {
+                _progress.Reset();
+                _burn.Reset();
+                return 0;
+            }
+            var plan = p.Current;
+            var burn = plan != null && p.StepIndex >= 0 && p.StepIndex < plan.Steps.Count ? plan.Steps[p.StepIndex] : null;
+            var dv = Context.Plugin?.current_vessel?.VesselComponent?.VesselDeltaV;
+            var readings = new RendezvousReadings
+            {
+                Now = GeneralTools.Current_UT,
+                BurnUT = burn != null ? burn.UT : double.NaN,
+                BurnDv = burn != null ? burn.DeltaVMagnitude : 0,
+                TanksDv = dv != null ? dv.TotalDeltaVActual : double.NaN,
+                ArrivalUT = plan != null ? plan.ArrivalUT : double.NaN,
+                DockDistance = p.DockDistance,
+                TransferShare = leg && t.Current != null && t.Current.Steps.Count > 0
+                    ? (double)t.StepIndex / t.Current.Steps.Count : double.NaN,
+            };
+            return RendezvousTabPhases.Progress(_progress, _burn, index + "|" + step, step, readings);
         }
 
         // ---------------------------------------------------------------- controls, status

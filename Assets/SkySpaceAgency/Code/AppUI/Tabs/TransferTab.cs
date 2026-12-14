@@ -77,6 +77,8 @@ namespace SkySpaceAgency.AppUI
         List<BodyChoices.Entry> _entries = new();
         float _nextBodyTry, _nextRefresh;
         string _uiError, _shownTarget, _timelineKey, _rowsKey, _stagesKey, _warningsKey;
+        // The timeline's fill of the current entry: the wait for its burn, then its Δv.
+        readonly BurnStepProgress _progress = new();
         TransferPlan _flownPlan, _estimatedPlan;
         List<string> _estimatedWarnings = new();
         BurndV _burnDv;
@@ -718,10 +720,30 @@ namespace SkySpaceAgency.AppUI
                 current = 0;
             }
             string key = Key(steps, current);
-            if (key == _timelineKey)
-                return;
-            _timelineKey = key;
-            Page.SetTimeline(steps, current);
+            if (key != _timelineKey)
+            {
+                _timelineKey = key;
+                Page.SetTimeline(steps, current);
+            }
+            Page.SetTimelineProgress(PhaseFill(pilot, plan, current));
+        }
+
+        // Entry 0 waits for the departure; entry 1 + i flies or coasts to plan step i.
+        float PhaseFill(TransferPilot pilot, TransferPlan plan, int current)
+        {
+            var vessel = Context.Plugin?.current_vessel?.VesselComponent;
+            int i = current - 1;
+            if (!pilot.isRunning || plan == null || plan != _flownPlan || vessel == null
+                || pilot.Phase == TransferPhase.Done || i >= plan.Steps.Count)
+            {
+                _progress.Reset();
+                return 0;
+            }
+            var dv = vessel.VesselDeltaV;
+            var step = i >= 0 ? plan.Steps[i] : null;
+            return _progress.Update(current + "|" + pilot.StepIndex, GeneralTools.Current_UT,
+                step != null ? step.UT : plan.DepartureUT, dv != null ? dv.TotalDeltaVActual : double.NaN,
+                step != null ? step.DeltaVMagnitude : 0);
         }
 
         static string Key(IReadOnlyList<string> steps, int current) => string.Join("|", steps) + "#" + current;

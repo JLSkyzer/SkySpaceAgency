@@ -2,6 +2,15 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### Booster return: pause and resume, a closer landing, a flip push sized for the engine (2026-12-14; not yet checked in game)
+
+- **Pause.** Once Redux has saved the booster after Lift's separation, the game pauses. It pauses again when you are on the booster. Pressing **Return** unpauses; if the start is refused, the game stays paused.
+- **Lift goes on after the booster's flight.** Back on the upper stage, the game is paused and Lift takes up the step it was in. Seen in game: the Lift had stopped, and Start was refused because the return plan found no booster. On a vessel that is already flying, the plan no longer refuses the start.
+- **Closer landing.** Seen in game: about 100 to 200 m off the point. The landing burn's sideways steering now aims to arrive over the target with no sideways speed, and may tilt up to 30° high up (10° near the ground). The distance to the target is logged at touchdown. This also applies to the Land tab's boost-back landing.
+- **Lift climb chart.** Seen in game: the dashed curve levelled off near the altitude of the pitch program, far below the chosen apoapsis. It now draws the climb and the coast up to the entered altitude (an estimate for a typical rocket, without drag).
+- **Progress bar.** The line between two steps of the bottom timeline now fills as the step advances, where a real value can tell (some steps stay empty until they end).
+- **Flip push.** Seen in game: 5 % throttle turned too slowly. The push is now sized from the engine and the booster's mass (about 9 m/s² to start), and raised while the nose still turns slowly (35 % at most). RCS is switched off again after the flip when it was off before.
+
 ### The booster's flip uses the engine and RCS (2026-12-14; not yet checked in game)
 
 - Seen in game: after the separation the flip was rotation only, on reaction wheels, and timed out after 60 s, so the engines never lit for the flight back. During the flip RCS is now on, and the main engine gives a very small push (5 % throttle) so its gimbal helps the turn, but only once the upper stage is at least 160 m away and not on a collision path. Engines that cannot throttle low stay off until the flip is done. The flip now has 120 s.

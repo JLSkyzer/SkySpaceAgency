@@ -69,11 +69,14 @@ namespace SkySpaceAgency.AppUI
 
         /// <summary>
         /// The data to draw. guided: draw the planned curve (Gravity Turn has none: a note says so);
-        /// atmosphereKm &lt;= 0: no atmosphere line; vessel: where the vessel is (null: not shown).
+        /// atmosphereKm &lt;= 0: no atmosphere line; vessel: where the vessel is (null: not shown);
+        /// body and maxThrottle: what the predicted trajectory is computed with (null: Kerbin).
         /// </summary>
         public void SetData(bool guided, float startKm, float midKm, float endKm, float targetKm, float atmosphereKm,
-            IReadOnlyList<Vector2> flown, Vector2? vessel, string site)
+            IReadOnlyList<Vector2> flown, Vector2? vessel, string site, AscentBody? body = null, float maxThrottle = 1)
         {
+            _body = body ?? AscentBody.Kerbin;
+            _maxThrottle = maxThrottle;
             _targetKm = Mathf.Max(1, targetKm);
             _atmoKm = atmosphereKm;
             _flown.Clear();
@@ -97,14 +100,25 @@ namespace SkySpaceAgency.AppUI
         bool _guided = true;
         float _startKm, _midKm, _endKm, _aspect = -1;
 
-        // The ranges (and so the planned curve, cut at the right edge) follow the view's aspect.
+        AscentBody _body = AscentBody.Kerbin;
+        float _maxThrottle = 1;
+        List<Vector2> _prediction = new();
+        (float, float, float, float, float, AscentBody) _predicted;
+
+        // The ranges hold the whole predicted trajectory and follow the view's aspect. The prediction
+        // is a small simulation: redone only when what it flies changes, not as the vessel moves.
         void Recompute()
         {
             _aspect = Aspect;
-            _range = LiftProfileModel.Range(_targetKm, _flown, _vessel, _aspect);
-            _planned = _guided
-                ? LiftProfileModel.PlannedPath(_startKm, _midKm, _endKm, _targetKm, _range.x)
-                : new List<Vector2>();
+            var key = (_startKm, _midKm, _endKm, _targetKm, _maxThrottle, _body);
+            if (_guided && (_prediction.Count == 0 || !key.Equals(_predicted)))
+            {
+                _predicted = key;
+                _prediction = LiftProfileModel.PlannedPath(_startKm, _midKm, _endKm, _targetKm,
+                    _targetKm * 1.12f * LiftProfileModel.MaxPlotAspect, _body, _maxThrottle);
+            }
+            _planned = _guided ? _prediction : new List<Vector2>();
+            _range = LiftProfileModel.Range(_targetKm, _flown, _vessel, _aspect, _planned);
         }
 
         void OnGeometry()
@@ -152,8 +166,8 @@ namespace SkySpaceAgency.AppUI
 
         Vector2 ApPoint(Rect b)
         {
-            // The curve's end when it reaches the target; else the target at the right edge (the
-            // Guided curve, at 1 deg past its 5 deg altitude, often leaves the plot first).
+            // The predicted apoapsis (the curve's end) when it reaches the target; else (no curve, or
+            // one cut at the right edge) the target altitude at the right edge.
             if (_planned.Count > 1 && _planned[_planned.Count - 1].y >= _targetKm * 0.99f)
                 return Map(b, _planned[_planned.Count - 1]);
             return Map(b, new Vector2(_range.x * 0.98f, _targetKm));

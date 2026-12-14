@@ -26,11 +26,11 @@ namespace SkySpaceAgency.Landing
     // all the way takes care of what a plan made once can't: the vessel getting lighter as it burns,
     // and drag being off.
     //
-    // Steering: the thrust is tilted off vertical (at most max_braking_tilt_deg, and only with the
-    // thrust the braking leaves spare) toward a sideways speed that reaches the target by
-    // touchdown, or toward none without a target; the drag's own sideways part is taken off. How
-    // much sideways acceleration the tilt really gives is measured as it burns (K2-D2's test
-    // booster got 40-60 % of it).
+    // Steering: the thrust is tilted off vertical (LandingSteeringLaw: more while high, only with the
+    // thrust the braking leaves spare) to arrive over the target with no sideways speed, or just to
+    // stop it without a target; the drag's own sideways part is taken off. How much sideways
+    // acceleration the tilt really gives is measured as it burns (K2-D2's test booster got 40-60 %
+    // of it) and asked for on top.
     //
     // Attitude: SAS Stability Assist turned toward the thrust direction (as Touch Down's final
     // descent), not K2-D2's full-orientation hold (AtmoAttitudeHold, boost-back only here).
@@ -47,19 +47,12 @@ namespace SkySpaceAgency.Landing
         public static double FinalSpeed(LandingSettings settings) => settings.compute_limit_speed((float)final_height_m);
 
         const double solve_interval_s = 0.1;
-        // The thrust tilts at most this far off vertical to steer.
-        const double max_braking_tilt_deg = 15;
-        // The steering's time left never counts as less than this.
-        const double min_steering_time_s = 4;
-        // The push toward the wanted sideways speed closes the gap over about this long.
-        const double steering_response_s = 2;
-        // The approach speed is kept to what would stop in half the distance left at the sideways
-        // acceleration being achieved, as a margin.
-        const double stopping_margin = 0.5;
         // How much of the expected sideways acceleration the vessel gets: measured over
         // response_window_s, blended in at response_blend; starts from what the test booster got.
         const double response_window_s = 1, response_blend = 0.3;
         const double first_efficiency = 0.5, min_efficiency = 0.2;
+        // The shortfall is made up by asking for more, down to this share of efficiency.
+        const double least_made_up_efficiency = 0.5;
         // Full throttle within this pointing error, fading to none at Touch Down's max angle.
         const double full_throttle_within_deg = 5;
         // How fast the throttle may change (fraction per second), so ignition eases in.
@@ -204,13 +197,10 @@ namespace SkySpaceAgency.Landing
 
             // The braking comes first: the tilt can only use thrust the braking leaves spare, and
             // the throttle goes up to keep the braking (the upward part) as planned.
-            double max_tilt = Math.Min(max_braking_tilt_deg, Math.Acos(Math.Min(1, tau)) * 180 / Math.PI);
+            double max_tilt = Math.Min(LandingSteeringLaw.MaxTiltDeg(height, attitude_error_deg),
+                Math.Acos(Math.Min(1, tau)) * 180 / Math.PI);
             double vertical_thrust = Math.Max(0.1, tau) * max_accel;
-            double t_go = Math.Max(min_steering_time_s, t + final_height_m / Math.Max(1, stop_speed));
-            double available = efficiency * vertical_thrust * Math.Tan(max_braking_tilt_deg * Math.PI / 180);
-            // Whatever sideways speed it builds up has to be gone again by the end of the braking.
-            double can_stop_from = available * Math.Max(0, t) / 2;
-            wanted_sideways = Steer(to_target, horizontal, t_go, available, can_stop_from);
+            wanted_sideways = Steer(to_target, horizontal, t, height) / Math.Max(least_made_up_efficiency, efficiency);
             double air_speed = air_velocity.magnitude;
             Vector3d drag_sideways = air_speed > 1
                 ? -horizontal / air_speed * planner.DragAccel(air, vessel.AltitudeFromSeaLevel, air_speed)
@@ -220,18 +210,20 @@ namespace SkySpaceAgency.Landing
             MeasureResponse(up, horizontal, max_accel, drag_sideways);
         }
 
-        // The sideways push: toward a speed at the target that gets there in t_go, but no faster
-        // than stops in time at `available` m/s^2 (or than max_speed).
-        Vector3d Steer(Vector3d to_target, Vector3d horizontal, double t_go, double available, double max_speed)
+        // The sideways push (LandingSteeringLaw), along the ground track and across it.
+        static Vector3d Steer(Vector3d to_target, Vector3d horizontal, double time_left, double height)
         {
-            double d = to_target.magnitude;
-            Vector3d wanted_velocity = Vector3d.zero;
-            if (d > 0.5)
-            {
-                double speed = Math.Min(max_speed, Math.Min(d / t_go, Math.Sqrt(2 * stopping_margin * Math.Max(0.1, available) * d)));
-                wanted_velocity = to_target / d * speed;
-            }
-            return (wanted_velocity - horizontal) / steering_response_s;
+            double speed = horizontal.magnitude;
+            Vector3d along = speed > 0.5 ? horizontal / speed
+                : to_target.magnitude > 0.5 ? to_target / to_target.magnitude : Vector3d.zero;
+            if (along == Vector3d.zero)
+                return -horizontal / 2;
+            double distance_along = Vector3d.Dot(to_target, along);
+            Vector3d across = to_target - along * distance_along;
+            double distance_across = across.magnitude;
+            Vector3d side = distance_across > 0.5 ? across / distance_across : Vector3d.zero;
+            return along * LandingSteeringLaw.Accel(distance_along, Vector3d.Dot(horizontal, along), time_left, height)
+                + side * LandingSteeringLaw.Accel(distance_across, Vector3d.Dot(horizontal, side), time_left, height);
         }
 
         // How much of the sideways acceleration the thrust tilt (and drag) should give the vessel

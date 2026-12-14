@@ -51,6 +51,8 @@ namespace SkySpaceAgency.AppUI
 
         readonly string[] _lastDotState = new string[3];
         int _lastStep = -1;
+        // The timeline's fill of the current step; the boostback's by the Δv spent since it began.
+        readonly PhaseProgress _progress = new(), _boostback = new();
         string _lastNote;
 
         public AppPill PlannedPill { get; private set; }
@@ -275,6 +277,7 @@ namespace SkySpaceAgency.AppUI
                 Page.SetTimeline(Phases, Math.Max(0, step));
                 _lastStep = step;
             }
+            Page.SetTimelineProgress(PhaseFill(pilot, hasStory ? step : -1));
 
             // The refusal reasons of the last Start, one per line.
             RefusalNote.Set(!running && pilot.StartRefusal != null ? string.Join("\n", pilot.Refusals) : "");
@@ -286,6 +289,23 @@ namespace SkySpaceAgency.AppUI
             ClearanceNote.Set(running ? view.Text : "");
 
             RefreshLive(pilot, running);
+        }
+
+        float PhaseFill(ReturnPilot pilot, int step)
+        {
+            if (step < 0)
+            {
+                _progress.Reset();
+                _boostback.Reset();
+                return 0;
+            }
+            float spent = 0;
+            if (pilot.Phase == SkySpaceAgency.Return.Pilot.ReturnPhase.Boostback)
+            {
+                var dv = Context.Plugin?.current_vessel?.VesselComponent?.VesselDeltaV;
+                spent = _boostback.Over("boostback", dv != null ? dv.TotalDeltaVActual : double.NaN, -pilot.BoostbackDv);
+            }
+            return _progress.Set(step.ToString(), ReturnLiveModel.PhaseFill(pilot.Phase, pilot.PathProgress, spent));
         }
 
         // R2.5: the live boxes. Everything comes from the pilot's own properties (filled at Start and by its existing reads):

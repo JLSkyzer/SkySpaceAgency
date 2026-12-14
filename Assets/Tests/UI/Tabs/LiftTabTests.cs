@@ -194,29 +194,6 @@ public class LiftTabTests
     }
 
     [Test]
-    public void PlannedPath_ClimbsToTheTargetOrTheEdge()
-    {
-        var path = LiftProfileModel.PlannedPath(2, 20, 50, 100, 1000);
-        Assert.AreEqual(Vector2.zero, path[0]);
-        for (int i = 1; i < path.Count; i++)
-        {
-            Assert.GreaterOrEqual(path[i].x, path[i - 1].x);
-            Assert.Greater(path[i].y, path[i - 1].y);
-        }
-        // Past 50 km the pitch is 1°: the curve reaches the 1000 km edge first (at ~67 km).
-        Vector2 last = path[path.Count - 1];
-        Assert.IsTrue(last.y >= 100 - 1.01f || last.x >= 1000 - 1.01f, "ends at the target or the edge: " + last);
-        Assert.GreaterOrEqual(last.x, 1000 - 1.01f);
-        var wide = LiftProfileModel.PlannedPath(2, 20, 50, 100, 100000);
-        Assert.GreaterOrEqual(wide[wide.Count - 1].y, 100 - 1.01f, "with room, it reaches the target");
-        // Climbs straight up to 2 km.
-        Assert.AreEqual(0, path[1].x, 1e-4f);
-        var cut = LiftProfileModel.PlannedPath(2, 20, 50, 100, 30);
-        Assert.Less(cut[cut.Count - 1].x, 31.1f, "stops at the right edge");
-        Assert.AreEqual(1, LiftProfileModel.PlannedPath(2, 20, 50, 0, 100).Count);
-    }
-
-    [Test]
     public void Range_HoldsTheTargetAndTheFlownPath()
     {
         var r = LiftProfileModel.Range(100, null, null, 1.5f);

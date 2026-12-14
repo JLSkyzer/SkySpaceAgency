@@ -36,9 +36,13 @@ namespace SkySpaceAgency.Bridge
 
         static void Log(string text) => Sink?.Invoke(Prefix + text);
 
+        /// <summary>What the last poll read of Redux.</summary>
+        public static BridgeState Last { get; private set; } = BridgeState.Unavailable;
+
         /// <summary>Forgets every memory of the session (the tests; the game never calls it).</summary>
         public static void ResetState()
         {
+            Last = BridgeState.Unavailable;
             _before = null;
             _beforeWhere = null;
             _resetCount = 0;
@@ -100,6 +104,7 @@ namespace SkySpaceAgency.Bridge
             {
                 Subscribe();
                 var state = Reader() ?? BridgeState.Unavailable;
+                Last = state;
                 var lines = _watch.Observe(state);
                 bool important = false;
                 foreach (var line in lines)
@@ -161,6 +166,7 @@ namespace SkySpaceAgency.Bridge
         internal static void OnQuitToMainMenu(MessageCenterMessage message)
         {
             Log("event: quit to main menu started");
+            SkySpaceAgency.Return.Session.BoosterSessionGlue.Reset();
             TakeBefore("quit to main menu");
         }
 

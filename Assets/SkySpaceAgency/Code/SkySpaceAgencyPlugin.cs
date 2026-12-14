@@ -352,6 +352,7 @@ namespace SkySpaceAgency
             if (!loaded) return;
 
             Bridge.StageBridge.Tick();
+            SkySpaceAgency.Return.Session.BoosterSessionGlue.Tick();
 
             // Since Redux 26w42a a mod is installed but disabled in every campaign that does not
             // enable its default feature (and in the main menu). Redux hides our AppBar button

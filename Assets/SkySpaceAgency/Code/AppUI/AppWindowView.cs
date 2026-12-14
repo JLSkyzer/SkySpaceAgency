@@ -117,6 +117,9 @@ namespace SkySpaceAgency.AppUI
             Timeline.style.display = steps != null && steps.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
+        /// <summary>How far through the timeline's current phase (0..1).</summary>
+        public void SetTimelineProgress(float fraction) => Timeline.SetFraction(fraction);
+
         /// <summary>Narrow: plan and side on the first row, the view under them (the USS wraps the row).</summary>
         public void SetNarrow(bool narrow)
         {

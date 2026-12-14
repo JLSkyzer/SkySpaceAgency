@@ -650,3 +650,14 @@ Option **Plan the return** (onglet Lift, ADVANCED), **désactivée par défaut**
 - Vérifier que le booster ne touche ni ne grille l'étage supérieur, et que RCS revient à son état d'avant après le retournement (aussi après un abandon).
 - Dans l'onglet de lancement, les chiffres disent « si coupé maintenant » : comparer aux valeurs au moment de la coupure.
 
+## 36. Pause, reprise du Lift, précision et retournement (2026-12-14)
+
+Lancer avec **Prévoir le retour** activé, et les points de récupération de Redux activés.
+
+- **Pause à la séparation** : après la séparation, le jeu doit se mettre en pause une fois la sauvegarde de Redux faite (`[Return] session: Redux saved the booster…`). Vérifier que **Fly** de la fenêtre de Redux marche en pause (non vérifié).
+- **Pause sur le booster** : à l'arrivée sur le booster, nouvelle pause après environ 2 à 6 s. Appuyer sur **Revenir** : le jeu reprend et le retour démarre (pas de refus « plus de carburant »).
+- **Retournement** : lignes `[Return] flip: …° to go, throttle …, turning …°/s`. La poussée doit partir d'environ 0,10 sur le Mammoth et monter si la rotation reste lente. Le booster ne doit ni toucher ni griller l'étage supérieur.
+- **Précision** : à l'atterrissage, `[Landing] boost-back: landed N m from the target` (attendu : bien moins de 100 m). Surveiller aussi que le booster reste stable à 30° d'inclinaison haut dans la descente, et se redresse près du sol.
+- **Retour sur l'étage supérieur** : après la récupération, le jeu doit être en pause, et l'onglet Lift en marche à la même étape (`[Lift] going on after the booster's flight`). Dépauser : la montée continue.
+- **Start en vol** : arrêter Lift sur l'étage supérieur puis **Démarrer** : il doit partir (`the vessel is already flying, Lift starts anyway`).
+- **Courbe et frise** : la courbe bleue du Lift doit aller jusqu'à l'altitude demandée ; la frise du bas doit se remplir progressivement dans chaque étape.

@@ -1018,6 +1018,8 @@ namespace SkySpaceAgency.Landing
                 $", altitude {altitude:n1} m, fall speed {current_falling_speed:n2} m/s");
             current_vessel.SetThrottle(0);
             LogStagedFinish();
+            if (boost_back_run)
+                LogDistanceToTarget();
             if (reentry_run)
                 OnReentryFinish();
             else if (precision_run)
