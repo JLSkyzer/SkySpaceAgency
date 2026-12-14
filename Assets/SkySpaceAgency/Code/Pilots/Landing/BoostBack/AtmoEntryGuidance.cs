@@ -44,9 +44,17 @@ namespace SkySpaceAgency.Landing
         // Without a burn plan (no drag measured yet, or no thrust figure for the engines), hand
         // over at this fixed height.
         const double unplanned_handover_m = 10000;
-        // Hand over regardless below these.
+        // Without a plan, hand over regardless below these.
         const double end_altitude_m = 2000;
         const double end_speed_mps = 150;
+        // With a plan, the plan decides - this much ahead of it, for the turn into the burn - and only
+        // this height above the ground hands over regardless. A fixed 2,000 m floor used to override
+        // the plan: a high-thrust booster lit 9 s early, braked softly for 18 s and landed 370 m short.
+        public const double handover_margin_s = 1, planned_floor_m = 400;
+
+        public static bool HandOverNow(bool planned, double handover_left_s, double sea_altitude, double height, bool slow) =>
+            planned ? handover_left_s <= handover_margin_s || height < planned_floor_m
+                    : slow || sea_altitude < end_altitude_m;
 
         // Redux restarts its prediction when the held attitude moves more than this.
         const double redux_attitude_tolerance_deg = 2;
@@ -182,12 +190,13 @@ namespace SkySpaceAgency.Landing
 
             PlanBurn(vessel, position, air_velocity, altitude, now);
             // The plan is from up to burn_plan_interval_s ago, so its countdown is run on to now.
-            bool burn_due = burn_plan.found ? burn_plan.handover_in_s - (now - last_plan_UT) <= 0 : altitude < unplanned_handover_m;
+            double handover_left_s = burn_plan.found ? burn_plan.handover_in_s - (now - last_plan_UT) : double.NaN;
+            bool burn_due = burn_plan.found && handover_left_s <= handover_margin_s;
             // Only low down and coming down: a boosted-back stage passes slowly over the top of its
             // arc, 60+ km up, and handing over there sent it into the braking far too early.
             bool slow = air_velocity.magnitude < end_speed_mps && Vector3d.Dot(air_velocity, position) < 0
                 && altitude < unplanned_handover_m;
-            if (burn_due || altitude < end_altitude_m || slow)
+            if (HandOverNow(burn_plan.found, handover_left_s, altitude, landing.altitude, slow))
             {
                 var last = ReduxImpactPrediction.GetFlown(vessel);
                 string where = "";

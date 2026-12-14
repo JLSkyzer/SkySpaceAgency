@@ -670,3 +670,9 @@ Lancer avec **Prévoir le retour** activé, et les points de récupération de R
 - [ ] Le retournement aboutit, et la ligne `[Return] flip:` annonce moins de 100 m/s dépensés.
 - [ ] Amarrage : le RCS s'allume aussi (même correctif).
 
+## 38. Retournement rapide et poussée d'atterrissage (2026-12-14)
+
+- [ ] Le retournement prend quelques secondes au lieu de 30 à 80 s, sans osciller à l'arrivée.
+- [ ] Le RCS reste allumé jusqu'à la fin du retour.
+- [ ] La ligne `[EntryGuidance] done at` porte « landing burn due », nettement sous 2000 m.
+- [ ] La poussée d'atterrissage est courte, le booster ne la rate pas, et l'écart au point est plus faible qu'avant (383 m).

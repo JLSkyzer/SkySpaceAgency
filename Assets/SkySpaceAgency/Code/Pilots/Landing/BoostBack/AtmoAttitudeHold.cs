@@ -260,21 +260,38 @@ namespace SkySpaceAgency.Landing
         Vector3d kept_dorsal;
         double kept_for_bank = double.NaN, kept_for_aoa;
 
+        // The game's locked SAS (LockRotation) brakes as soon as the vessel turns faster than 0.1 rad/s (5.7°/s), whatever
+        // its torque: a booster's 150° flip took 80 s. Far off, the SAS points at the nose direction instead (no such limit,
+        // the roll only damped); close, it locks the whole attitude.
+        public const double slew_above_deg = 25, lock_below_deg = 10;
+        bool slewing;
+
+        public static bool SlewNeeded(double nose_error, bool was_slewing) =>
+            nose_error > (was_slewing ? lock_below_deg : slew_above_deg);
+
         void Lock(Vector3d nose, Vector3d dorsal, ITransformFrame frame)
         {
             var autopilot = current_vessel.Autopilot;
             autopilot.Enabled = true;
             if (autopilot.AutopilotMode != AutopilotMode.StabilityAssist)
                 autopilot.SetMode(AutopilotMode.StabilityAssist);
-            // Same full-orientation lock as Lift's roll program (see Ascent's class comment): it
-            // pins the nose and the roll at once.
-            autopilot.SAS.LockRotation(new Rotation(frame, Ascent.RotationFromNoseAndDorsal(nose, dorsal)));
-            autopilot.SAS.lockedMode = true;
-
             Rotation current = Rotation.Reframed(current_vessel.GetRotation(), frame);
             Vector3d current_nose = (current.localRotation * Vector3.up).normalized;
             Vector3d current_dorsal = (current.localRotation * Vector3.forward).normalized;
             nose_error_deg = Vector3d.Angle(nose, current_nose);
+            slewing = SlewNeeded(nose_error_deg, slewing);
+            if (slewing)
+            {
+                autopilot.SAS.lockedMode = false;
+                autopilot.SAS.SetTargetOrientation(new Vector(frame, nose.normalized), false);
+            }
+            else
+            {
+                // Same full-orientation lock as Lift's roll program (see Ascent's class comment): it
+                // pins the nose and the roll at once.
+                autopilot.SAS.LockRotation(new Rotation(frame, Ascent.RotationFromNoseAndDorsal(nose, dorsal)));
+                autopilot.SAS.lockedMode = true;
+            }
             Vector3d dorsal_flat = current_dorsal - nose * Vector3d.Dot(current_dorsal, nose);
             roll_error_deg = dorsal_flat.magnitude > 1e-6 ? Vector3d.Angle(dorsal, dorsal_flat) : 0;
             attitude_error_deg = Math.Max(nose_error_deg, roll_error_deg);
@@ -303,6 +320,7 @@ namespace SkySpaceAgency.Landing
             var autopilot = current_vessel?.Autopilot;
             if (autopilot?.SAS != null)
                 autopilot.SAS.lockedMode = false;
+            slewing = false;
         }
     }
 }

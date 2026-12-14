@@ -173,6 +173,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
 
         void EndRun()
         {
+            RestoreFlipRcs();
             running = false;
             base.isRunning = false;
         }
@@ -562,8 +563,6 @@ namespace SkySpaceAgency.Return.Pilot.Game
 
         void OnPhaseChanged(ReturnPhase from, ReturnPhase to, VesselComponent vessel, double now)
         {
-            if (from == ReturnPhase.Flip)
-                RestoreFlipRcs();
             if (to == ReturnPhase.Flip)
             {
                 flip_held = false;
@@ -579,7 +578,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
             }
         }
 
-        // The flip's helpers: RCS on (restored when the flip ends, however it ends), and the decision whether the main engine
+        // The flip's helpers: RCS on (kept for the descent too, restored when the run ends), and the decision whether the main engine
         // may give its small push. An engine that cannot throttle low would push hard: then the flip stays rotation only.
         void StartFlipAids(VesselComponent vessel)
         {

@@ -2,6 +2,12 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### Booster return: faster flip and a later landing burn (2026-12-14; not yet checked in game)
+
+- **Slow turns.** Seen in game: the flip took 80 s. The game's locked SAS brakes above 0.1 rad/s whatever the vessel can do. Far from the wanted attitude, the SAS now points at it directly, and locks only when close. This also applies to the Land tab's boost-back.
+- **RCS** now stays on until the return ends, not only for the flip.
+- **Landed 370 m short.** Seen in game: a fixed 2,000 m floor started the landing burn 9 s before the planned moment, so it braked softly for 18 s. The burn plan now decides; the floor only applies when there is no plan.
+
 ### Booster return: flip push, RCS, pause and start (2026-12-14; not yet checked in game)
 
 - **RCS never came on** (the flip, and docking too). Seen in game. Only the action group was switched; the thrusters also
