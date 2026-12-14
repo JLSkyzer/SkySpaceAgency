@@ -105,13 +105,13 @@ public class LiftReturnMappingTests
     };
 
     [Test]
-    public void TheBoostersOwnCommandPart_DoesNotStopTheStage_ButEverythingElseStill_Does()
+    public void TheBoostersOwnEquipment_DoesNotStopTheStage_ButADockingPortStillDoes()
     {
         Assert.IsTrue(LiftReturnMapping.MayStageBooster(Drop(command: true), out _));
         Assert.IsFalse(LiftReturnMapping.MayStageBooster(Drop(command: true, port: true), out string r1));
         StringAssert.Contains("docking port", r1);
-        Assert.IsFalse(LiftReturnMapping.MayStageBooster(Drop(chute: true), out _));
-        Assert.IsFalse(LiftReturnMapping.MayStageBooster(Drop(leg: true), out _));
+        Assert.IsTrue(LiftReturnMapping.MayStageBooster(Drop(chute: true), out _), "a booster may carry its parachutes");
+        Assert.IsTrue(LiftReturnMapping.MayStageBooster(Drop(command: true, chute: true, leg: true), out _), "and its landing legs");
         Assert.IsFalse(LiftReturnMapping.MayStageBooster(Drop(dropped: 0), out _), "a stage that drops nothing is not a separation");
     }
 

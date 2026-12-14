@@ -2,6 +2,10 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### A booster with landing legs or parachutes is now accepted (2026-12-14; not yet checked in game)
+
+- Seen in game: once legs were fitted to the booster, "Plan the return" answered that no stage qualified and Start was refused. A separation that takes landing legs or parachutes with it is now allowed: they are the booster's own landing gear. A separation that would take your control part or a docking port is still refused.
+
 ### "Plan the return" no longer stands down at liftoff (2026-12-14; not yet checked in game)
 
 - Seen in game: on a high thrust-to-weight rocket the launch stage was taken for somebody else's staging and the plan was cancelled at liftoff, so nothing separated. The watch now only stands down when the booster's own stage has been fired or booster parts have left. The live state of the plan is now shown above the pre-flight forecast.

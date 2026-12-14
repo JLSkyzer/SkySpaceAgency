@@ -131,12 +131,14 @@ namespace SkySpaceAgency.Lift
         // ------------------------------------------------------------------ guards
 
         /// <summary>May the stage be fired for a booster separation? The StagingGuard of the transfer burns, with ONE change made here and
-        /// nowhere else: the booster's own command part does not stop it (it is meant to leave with the booster). A docking port, a
-        /// parachute or a landing leg still do.</summary>
+        /// nowhere else: what belongs to the booster does not stop it, that is its own command part, parachutes and landing legs (it is meant
+        /// to leave with them and land with them). A docking port still does.</summary>
         public static bool MayStageBooster(StageDropResult drop, out string reason)
         {
             StageDv flags = drop.Flags;
             flags.HasCommandPart = false;
+            flags.HasParachute = false;
+            flags.HasLandingLeg = false;
             if (drop.DroppedIds == null || drop.DroppedIds.Count == 0)
             {
                 reason = drop.Reason ?? "it drops nothing";

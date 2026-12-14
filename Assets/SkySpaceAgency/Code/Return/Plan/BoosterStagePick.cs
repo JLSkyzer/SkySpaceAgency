@@ -17,6 +17,7 @@ namespace SkySpaceAgency.Return.Plan
         /// <summary>The drop would take the part that holds the player's control (the upper side's command part).</summary>
         public bool DropsControlOwner;
         public bool DropsDockingPort;
+        /// <summary>Parachutes and landing legs that leave with the booster are its own landing gear: they are recorded, never a refusal.</summary>
         public bool DropsParachute;
         public bool DropsLandingLeg;
         /// <summary>A command part leaves with the booster. That is the booster's own control source and is allowed (it is
@@ -66,14 +67,12 @@ namespace SkySpaceAgency.Return.Plan
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         /// <summary>The guards every separation stage passes, whoever picked it: it drops something, drops an engine, leaves the control
-        /// owner on the other side, and drops no docking port, parachute or landing leg. Null when the stage passes, else the reason.</summary>
+        /// owner on the other side, and drops no docking port. Null when the stage passes, else the reason.</summary>
         public static string HardRefusal(BoosterStageCandidate c)
         {
             if (c.DroppedPartCount <= 0) return "stage " + c.Stage + " drops nothing";
             if (c.DropsControlOwner) return "stage " + c.Stage + " would drop the part that holds the control (the upper stage's command part)";
             if (c.DropsDockingPort) return "stage " + c.Stage + " would drop a docking port";
-            if (c.DropsParachute) return "stage " + c.Stage + " would drop a parachute";
-            if (c.DropsLandingLeg) return "stage " + c.Stage + " would drop landing legs";
             if (c.DroppedEngineCount <= 0) return "stage " + c.Stage + " drops no engine, so nothing could fly back";
             return null;
         }

@@ -302,14 +302,14 @@ public class LiftReturnUiModelTests
         Assert.AreNotEqual(LiftReturnUiModel.ChoiceHelp(ConflictChoice.RecoverOriginalGoal), LiftReturnUiModel.ChoiceHelp(ConflictChoice.ExpendBooster));
     }
 
-    static BoosterOption Option(int activation, int sNumber, int nameStage, int parts, int engines = 1, bool parachute = false) =>
+    static BoosterOption Option(int activation, int sNumber, int nameStage, int parts, int engines = 1, bool dockingPort = false) =>
         new BoosterOption(new BoosterStageCandidate
         {
-            Stage = activation, DroppedPartCount = parts, DroppedEngineCount = engines, DropsParachute = parachute, BurnoutAltitudeM = double.NaN,
+            Stage = activation, DroppedPartCount = parts, DroppedEngineCount = engines, DropsDockingPort = dockingPort, BurnoutAltitudeM = double.NaN,
         }, sNumber, nameStage, parts);
 
-    // A rocket whose activations 2 and 1 can each be a booster; activation 0 drops a parachute.
-    static List<BoosterOption> Boosters() => new List<BoosterOption> { Option(2, 1, 3, 14), Option(1, 2, 2, 1), Option(0, 0, 1, 3, parachute: true) };
+    // A rocket whose activations 2 and 1 can each be a booster; activation 0 drops a docking port.
+    static List<BoosterOption> Boosters() => new List<BoosterOption> { Option(2, 1, 3, 14), Option(1, 2, 2, 1), Option(0, 0, 1, 3, dockingPort: true) };
 
     [Test]
     public void TheBoosterList_NamesTheBoosters_AndLeavesOutWhatCannotBeOne()
@@ -338,7 +338,7 @@ public class LiftReturnUiModelTests
     [Test]
     public void ARocketWithNoBooster_SaysSo_AndAnUnreadVesselClaimsNothing()
     {
-        var none = LiftReturnUiModel.BoosterChoices(new List<BoosterOption> { Option(0, 0, 1, 3, parachute: true) }, null, -1);
+        var none = LiftReturnUiModel.BoosterChoices(new List<BoosterOption> { Option(0, 0, 1, 3, dockingPort: true) }, null, -1);
         CollectionAssert.AreEqual(new List<string> { "Auto" }, none.Labels);
         Assert.AreEqual(LiftReturnUiModel.NoBoosterText, none.Problem);
         var unread = LiftReturnUiModel.BoosterChoices(null, null, -1);

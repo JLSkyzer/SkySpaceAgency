@@ -10,7 +10,7 @@ namespace SkySpaceAgency.AppUI.Localisation
             t("Expend", "Sacrifier");
             t("* Placeholders shared with the Return pilot, not computed: no entry burn (Land's heat guard decides) and Land's boost-back reserve for the landing. The ascent is predicted without air drag, with the {0} profile: the times are estimates, the real cut is decided in flight from the fuel left.",
               "* Valeurs forfaitaires partagées avec le pilote de retour, non calculées : pas de freinage de rentrée (la protection thermique d'Atterrir décide) et la réserve de boostback d'Atterrir pour l'atterrissage. La montée est simulée sans traînée, profil {0} : les heures sont des estimations, la vraie coupure est décidée en vol selon le carburant.");
-            t("No booster to recover: no separation of this rocket drops an engine and keeps your control part, docking ports, parachutes and landing legs.",
+            t("No booster to recover: no separation of this rocket drops an engine and keeps your control part and docking ports.",
               "Aucun booster à récupérer : aucune séparation de cette fusée ne largue un moteur en gardant la pièce de commande, les ports, les parachutes et les pieds.");
             t("Not checked yet. Check the plan before the launch, or Start does it.", "Pas encore vérifié. Vérifiez le plan avant le lancement, ou Démarrer le fera.");
             t("The settings changed since this check: check the plan again.", "Les réglages ont changé depuis la vérification : revérifiez le plan.");

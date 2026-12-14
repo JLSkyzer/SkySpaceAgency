@@ -115,7 +115,7 @@ namespace SkySpaceAgency.AppUI
             "* Placeholders shared with the Return pilot, not computed: no entry burn (Land's heat guard decides) and Land's boost-back reserve for the landing. The ascent is predicted without air drag, with the "
             + (profile == AscentProfile.Guided ? "Guided" : "Gravity Turn") + " profile: the times are estimates, the real cut is decided in flight from the fuel left.";
 
-        public const string NoBoosterText = "No booster to recover: no separation of this rocket drops an engine and keeps your control part, docking ports, parachutes and landing legs.";
+        public const string NoBoosterText = "No booster to recover: no separation of this rocket drops an engine and keeps your control part and docking ports.";
 
         public const string NothingCheckedText = "Not checked yet. Check the plan before the launch, or Start does it.";
         public const string StaleText = "The settings changed since this check: check the plan again.";

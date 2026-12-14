@@ -33,24 +33,29 @@ public class BoosterStagePickTests
     }
 
     [Test]
-    public void TheGuards_RefuseTheControlOwner_DockingPort_Parachute_Legs_AndAStageWithoutEngine()
+    public void TheGuards_RefuseTheControlOwner_DockingPort_AndAStageWithoutEngine()
     {
         var owner = Good(5); owner.DropsControlOwner = true;
         var port = Good(4); port.DropsDockingPort = true;
-        var chute = Good(3); chute.DropsParachute = true;
-        var legs = Good(2); legs.DropsLandingLeg = true;
         var noEngine = Good(1); noEngine.DroppedEngineCount = 0;
-        var pick = BoosterStagePick.Pick(List(owner, port, chute, legs, noEngine), null);
+        var pick = BoosterStagePick.Pick(List(owner, port, noEngine), null);
         Assert.AreEqual(BoosterPickKind.None, pick.Kind);
         Assert.AreEqual(-1, pick.Stage);
         Assert.IsFalse(pick.HasStage);
-        Assert.AreEqual(6, pick.Reasons.Count, "one reason per stage and the summary");
+        Assert.AreEqual(4, pick.Reasons.Count, "one reason per stage and the summary");
         StringAssert.Contains("no stage qualifies", pick.Reasons[0]);
         StringAssert.Contains("control", pick.Reasons[1]);
         StringAssert.Contains("docking port", pick.Reasons[2]);
-        StringAssert.Contains("parachute", pick.Reasons[3]);
-        StringAssert.Contains("landing legs", pick.Reasons[4]);
-        StringAssert.Contains("no engine", pick.Reasons[5]);
+        StringAssert.Contains("no engine", pick.Reasons[3]);
+    }
+
+    [Test]
+    public void ABoosterWithItsOwnLegsAndParachutes_IsProposedAndMayBeChosen()
+    {
+        var booster = Good(2); booster.DropsLandingLeg = true; booster.DropsParachute = true;
+        Assert.IsNull(BoosterStagePick.HardRefusal(booster));
+        Assert.AreEqual(BoosterPickKind.Proposed, BoosterStagePick.Pick(List(booster), null).Kind);
+        Assert.AreEqual(BoosterPickKind.Chosen, BoosterStagePick.Pick(List(booster), 2).Kind);
     }
 
     [Test]
