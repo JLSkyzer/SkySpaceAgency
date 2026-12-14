@@ -2,6 +2,18 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### Booster return: flip push, RCS, pause and start (2026-12-14; not yet checked in game)
+
+- **RCS never came on** (the flip, and docking too). Seen in game. Only the action group was switched; the thrusters also
+  need the vessel's own RCS switch, which the R key sets. Both are set now, and both are restored.
+- **The flip push burned hundreds of m/s.** Seen in game: up to 35 % of a very large engine, which did the boostback
+  during the flip. The push now gives about 4 m/s² for the engine and the booster, never grows, and stops after 100 m/s.
+- **The flip failed after the burn was no longer needed** ("flip timeout"). The hold that took over also asked for a roll
+  that a long booster cannot make with its engines off. The roll is now left alone.
+- **Return from a paused game.** One click was not enough and the game stayed paused: the game does not work out the
+  Δv while paused. The start now unpauses, waits for the figures and then starts.
+- **Pause on taking the booster** comes at once instead of a few seconds later.
+
 ### Booster return: pause and resume, a closer landing, a flip push sized for the engine (2026-12-14; not yet checked in game)
 
 - **Pause.** Once Redux has saved the booster after Lift's separation, the game pauses. It pauses again when you are on the booster. Pressing **Return** unpauses; if the start is refused, the game stays paused.

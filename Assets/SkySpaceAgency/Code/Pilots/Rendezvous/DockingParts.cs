@@ -5,6 +5,7 @@ using KSP.Api;
 using KSP.Modules;
 using KSP.Sim;
 using KSP.Sim.impl;
+using KSP.Sim.State;
 using KTools;
 using UnityEngine;
 
@@ -273,21 +274,28 @@ namespace SkySpaceAgency.Rendezvous
 
         static KSPActionGroupState? rcsBefore;
         static bool rcsBeforeRecorded;
+        static bool rcsEnabledBefore;
 
         public static KSPActionGroupState RcsState(VesselComponent vessel) => vessel.GetActionGroupState(KSPActionGroup.RCS);
 
-        // Turns the RCS action group on or off. The state before the first call of a run is kept
-        // for RestoreRcs.
+        // Turns the RCS on or off: the action group, and the vessel's own switch (IsRCSEnabled),
+        // which is what the thrusters obey and what the player's R key sets along with the group.
+        // The state before the first call of a run is kept for RestoreRcs.
         public static void SetRcs(VesselComponent vessel, bool on)
         {
             if (vessel == null) return;
             if (!rcsBeforeRecorded)
             {
                 rcsBefore = RcsState(vessel);
+                rcsEnabledBefore = vessel.IsRCSEnabled;
                 rcsBeforeRecorded = true;
             }
             vessel.SetActionGroup(KSPActionGroup.RCS, on);
+            SwitchRcs(vessel, on);
         }
+
+        static void SwitchRcs(VesselComponent vessel, bool on) =>
+            vessel.SetState(new VesselState { isRCSEnabled = on }, null);
 
         // Back to the RCS state before the first SetRcs (DockingReads.RcsRestore). A Mixed state
         // (some thrusters on, some off) is left as it is and logged: the group sets all of them.
@@ -295,9 +303,11 @@ namespace SkySpaceAgency.Rendezvous
         {
             var before = rcsBefore;
             bool recorded = rcsBeforeRecorded;
+            bool enabled_before = rcsEnabledBefore;
             rcsBefore = null;
             rcsBeforeRecorded = false;
             if (vessel == null || !recorded) return;
+            SwitchRcs(vessel, enabled_before);
             bool? on = DockingReads.RcsRestore(before);
             if (on == null)
             {

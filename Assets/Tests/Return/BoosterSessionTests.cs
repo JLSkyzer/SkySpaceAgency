@@ -10,11 +10,11 @@ public class BoosterSessionTests
     static BridgeRecord Save(double ut = 1002, BridgeStatus status = BridgeStatus.Ready) =>
         new BridgeRecord { Id = "r1", VesselGuid = Booster, ParentVesselGuid = Upper, CapturedUT = ut, Status = status };
 
-    static BoosterRead Read(BridgePhase phase, string active, double real = 0, double ut = 1003, bool ready = true,
+    static BoosterRead Read(BridgePhase phase, string active, double real = 0, double ut = 1003,
         bool pending = false, params BridgeRecord[] records) => new BoosterRead
         {
             Bridge = new BridgeState { Available = true, Phase = phase, IsCapturePending = pending, Records = records, ActiveRecordId = "r1" },
-            ActiveGuid = active, RealTime = real, UT = ut, VesselReady = ready
+            ActiveGuid = active, RealTime = real, UT = ut
         };
 
     static BoosterSession Separated()
@@ -46,14 +46,13 @@ public class BoosterSessionTests
     }
 
     [Test]
-    public void OnTheBooster_PausesOnceAfterItsFiguresAreThere_ThenBackOnTheUpperStage()
+    public void OnTheBooster_PausesOnceAtOnce_ThenBackOnTheUpperStage()
     {
         var s = Separated();
         s.Step(Read(BridgePhase.Idle, Upper, records: Save()));
         Assert.AreEqual(BoosterAction.None, s.Step(Read(BridgePhase.LoadingStage, null, 10, records: Save())));
         Assert.AreEqual(BoosterAction.None, s.Step(Read(BridgePhase.FlyingStage, Booster, 11, records: Save())));
-        Assert.AreEqual(BoosterAction.None, s.Step(Read(BridgePhase.FlyingStage, Booster, 14, ready: false, records: Save())));
-        Assert.AreEqual(BoosterAction.PauseOnBooster, s.Step(Read(BridgePhase.FlyingStage, Booster, 14.5, records: Save())));
+        Assert.AreEqual(BoosterAction.PauseOnBooster, s.Step(Read(BridgePhase.FlyingStage, Booster, 11.4, records: Save())));
         Assert.AreEqual(BoosterAction.None, s.Step(Read(BridgePhase.FlyingStage, Booster, 30, records: Save())), "once per visit");
         Assert.AreEqual(BoosterAction.None, s.Step(Read(BridgePhase.LoadingMission, null, 60, records: Save())));
         Assert.AreEqual(BoosterAction.None, s.Step(Read(BridgePhase.Idle, Booster, 61, records: Save())), "never on the booster");

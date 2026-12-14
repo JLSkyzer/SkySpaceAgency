@@ -375,7 +375,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
             }
             else if (flip_held)
             {
-                attitude = flip_hold.attitude_error_deg;
+                attitude = flip_hold.nose_error_deg;
             }
 
             var body = vessel.mainBody;

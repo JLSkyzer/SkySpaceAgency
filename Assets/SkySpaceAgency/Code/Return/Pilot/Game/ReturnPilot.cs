@@ -71,7 +71,10 @@ namespace SkySpaceAgency.Return.Pilot.Game
         readonly ClearanceParams fire_clearance = ReturnGate.FireParams(new ClearanceParams(), new GateParams());
         readonly ClearanceParams rotate_clearance = new ClearanceParams();
         readonly GateParams gate_params = new GateParams();
-        readonly AtmoAttitudeHold flip_hold = new AtmoAttitudeHold();
+        // No burn ahead: nose retrograde. The roll is left as it is (a long booster with its engines off cannot be asked to
+        // roll), and each run gets a new hold so the kept roll is this booster's.
+        AtmoAttitudeHold flip_hold = NewFlipHold();
+        static AtmoAttitudeHold NewFlipHold() => new AtmoAttitudeHold { keep_roll = true };
         readonly AtmoAttitudeHold coast_hold = new AtmoAttitudeHold();
         readonly KSPVessel current_vessel;
 
@@ -178,6 +181,8 @@ namespace SkySpaceAgency.Return.Pilot.Game
         {
             // `starting`: this Return is starting another run; `relaying`: the Return itself is starting Land (R2.4), and Land's
             // start resets every pilot: that reset is the hand-over, not a failure of the run.
+            if (!starting && !relaying && SkySpaceAgencyPlugin.CurrentResetCause != ResetCause.VesselChange)
+                start_wait.Cancel();
             if (starting || relaying || !running)
                 return;
             // A separation or a staging during the run may send a vessel change: the booster that stays the active vessel
@@ -192,6 +197,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
         /// <summary>Stops the run for a reason of the player's (the Abort button): throttle 0, SAS released, the machine says "aborted".</summary>
         public void Abort(string why = "the player aborted")
         {
+            start_wait.Cancel();
             if (!running)
                 return;
             logger.LogInfo($"[Return] abort requested in {state.Phase}: {why}");
@@ -243,9 +249,15 @@ namespace SkySpaceAgency.Return.Pilot.Game
 
         // ---------------------------------------------------------------- start
 
+        readonly StartWait start_wait = new StartWait();
+        bool start_was_paused;
+        string start_vessel_id;
+
         /// <summary>
         /// Starts the Return of the active vessel. False with <see cref="StartRefusal"/> and <see cref="Refusals"/> when it is
-        /// refused (the start rules, the case, the budget, the engines): nothing has moved and no engine has lit.
+        /// refused (the start rules, the case, the budget, the engines): nothing has moved and no engine has lit. From a paused
+        /// game (the pause on taking the booster) or before the game has the vessel's figures, the start unpauses and goes a
+        /// moment later (true meanwhile); refused then, the game is paused again.
         /// </summary>
         public bool TryStart()
         {
@@ -254,6 +266,46 @@ namespace SkySpaceAgency.Return.Pilot.Game
                 SetRefusal("a Return is already running", null);
                 return false;
             }
+            if (start_wait.Pending)
+                return true;
+
+            VesselComponent asked = null;
+            bool was_paused = false;
+            try { asked = PilotVessel.Active(); was_paused = GamePaused(); }
+            catch (Exception e) { logger.LogWarning("[Return] start: the game is not read: " + e.Message); }
+            if (asked == null || (!was_paused && FiguresReady(asked)))
+                return StartNow(false);
+
+            try { if (was_paused) TimeWarpTools.SetIsPaused(false); }
+            catch (Exception e) { logger.LogWarning("[Return] unpause failed: " + e.Message); }
+            start_was_paused = was_paused;
+            start_vessel_id = PilotVessel.IdOf(asked);
+            start_wait.Begin(UnityEngine.Time.realtimeSinceStartup);
+            StartRefusal = null;
+            refusals.Clear();
+            logger.LogInfo("[Return] start: waiting for the game to work out the engines' figures" + (was_paused ? " (unpaused)" : ""));
+            return true;
+        }
+
+        static bool FiguresReady(VesselComponent vessel) => vessel?.VesselDeltaV != null && vessel.VesselDeltaV.TotalDeltaVActual > 0;
+
+        void TickStartWait()
+        {
+            VesselComponent vessel = PilotVessel.Active();
+            if (vessel == null)
+                return;
+            if (PilotVessel.IdOf(vessel) != start_vessel_id)
+            {
+                start_wait.Cancel();
+                logger.LogInfo("[Return] start: dropped, the active vessel changed");
+                return;
+            }
+            if (start_wait.Due(UnityEngine.Time.realtimeSinceStartup, GamePaused(), FiguresReady(vessel)))
+                StartNow(start_was_paused);
+        }
+
+        bool StartNow(bool was_paused)
+        {
             HandedOff = false;
             ResetRelayState();
             state = new ReturnState();
@@ -266,10 +318,6 @@ namespace SkySpaceAgency.Return.Pilot.Game
             refusals.Clear();
             StartRefusal = null;
 
-            // Started from a paused game (the pause on taking the booster): the start unpauses, and pauses again if it is refused.
-            bool was_paused = false;
-            try { was_paused = GamePaused(); if (was_paused) TimeWarpTools.SetIsPaused(false); }
-            catch (Exception e) { logger.LogWarning("[Return] unpause failed: " + e.Message); }
             try
             {
                 if (!Prepare(out VesselComponent vessel, out string refusal, out List<string> all))
@@ -302,6 +350,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
             double now = SafeUT();
             state = ReturnPhases.Begin(now);
             flip_held = false;
+            flip_hold = NewFlipHold();
             flip_powered = false;
             rejected_logged = false;
             ignited_once = false;
@@ -336,6 +385,8 @@ namespace SkySpaceAgency.Return.Pilot.Game
         public override void Update()
         {
             base.Update();
+            if (start_wait.Pending)
+                TickStartWait();
             if (!running)
                 return;
             try
@@ -545,11 +596,11 @@ namespace SkySpaceAgency.Return.Pilot.Game
                     max += e.MaxThrust;
                 }
                 double base_throttle = FlipAssist.BaseThrottle(min, max, vessel.totalMass);
-                flip_assist.Begin(base_throttle);
+                flip_assist.Begin(base_throttle, FlipAssist.Accel(base_throttle, min, max, vessel.totalMass));
                 flip_powered = base_throttle > 0;
                 logger.LogInfo(flip_powered
-                    ? string.Format(Inv, "[Return] flip: a small push of the main engine once the upper stage is {0:0} m away: throttle {1:0.00} to start ({2:0} to {3:0} kN, {4:0.0} t), more while the turn is slow",
-                        gate_params.FlipStandoffMeters, base_throttle, min, max, vessel.totalMass)
+                    ? string.Format(Inv, "[Return] flip: a small push of the main engine once the upper stage is {0:0} m away: throttle {1:0.00} ({2:0} to {3:0} kN, {4:0.0} t), at most {5:0} m/s",
+                        gate_params.FlipStandoffMeters, base_throttle, min, max, vessel.totalMass, FlipAssist.MaxDvMps)
                     : string.Format(Inv, "[Return] flip: rotation only (the engines cannot push gently: minimum {0:0} of {1:0} kN)", min, max));
             }
             catch (Exception e)
@@ -573,12 +624,12 @@ namespace SkySpaceAgency.Return.Pilot.Game
             bool pushing = false;
             try { pushing = FireGate().Open; } catch (Exception) { }
             double error = boost != null ? boost.AttitudeErrorDeg : double.NaN;
-            double throttle = flip_assist.Step(now, error, pushing);
+            double throttle = flip_assist.Step(now, pushing);
             if (double.IsNaN(flip_log_UT) || now - flip_log_UT >= 2)
             {
                 flip_log_UT = now;
-                logger.LogInfo(string.Format(Inv, "[Return] flip: {0:0}° to go, throttle {1:0.00}{2}, turning {3:0.0}°/s",
-                    error, throttle, pushing ? "" : " (held by the gate)", flip_assist.RateDps));
+                logger.LogInfo(string.Format(Inv, "[Return] flip: {0:0}° to go, throttle {1:0.00}{2}, {3:0} m/s spent",
+                    error, throttle, pushing ? "" : " (held by the gate)", flip_assist.SpentMps));
             }
             return throttle;
         }

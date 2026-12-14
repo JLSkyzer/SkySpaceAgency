@@ -661,3 +661,12 @@ Lancer avec **Prévoir le retour** activé, et les points de récupération de R
 - **Retour sur l'étage supérieur** : après la récupération, le jeu doit être en pause, et l'onglet Lift en marche à la même étape (`[Lift] going on after the booster's flight`). Dépauser : la montée continue.
 - **Start en vol** : arrêter Lift sur l'étage supérieur puis **Démarrer** : il doit partir (`the vessel is already flying, Lift starts anyway`).
 - **Courbe et frise** : la courbe bleue du Lift doit aller jusqu'à l'altitude demandée ; la frise du bas doit se remplir progressivement dans chaque étape.
+
+## 37. RCS, retournement, pause et démarrage du retour (2026-12-14)
+
+- [ ] En prenant le booster avec **Fly**, le jeu se met en pause tout de suite.
+- [ ] En pause, **un seul clic** sur Retour dépause et démarre le retour.
+- [ ] Pendant le retournement, le RCS est allumé et les propulseurs tirent ; il revient à son état d'avant après.
+- [ ] Le retournement aboutit, et la ligne `[Return] flip:` annonce moins de 100 m/s dépensés.
+- [ ] Amarrage : le RCS s'allume aussi (même correctif).
+

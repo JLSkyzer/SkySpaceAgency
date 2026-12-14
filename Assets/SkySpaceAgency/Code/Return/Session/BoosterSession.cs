@@ -24,8 +24,6 @@ namespace SkySpaceAgency.Return.Session
         public BridgeState Bridge;
         public string ActiveGuid;
         public double UT, RealTime;
-        /// <summary>The active vessel's engine and Δv figures are there.</summary>
-        public bool VesselReady;
     }
 
     /// <summary>From Lift's booster separation to the return in the parked mission (Redux's Stage Recovery flies the booster
@@ -34,8 +32,9 @@ namespace SkySpaceAgency.Return.Session
     {
         /// <summary>Game seconds after the separation before giving up on a recovery point.</summary>
         public const double RecordWaitS = 60;
-        /// <summary>Real seconds on the booster before the pause (its figures need time to be worked out), and at most.</summary>
-        public const double SettleS = 2, SettleMaxS = 6;
+        /// <summary>Real seconds on the booster before the pause: the player wants the game not to run on without them (the
+        /// Return's start unpauses and waits for the figures itself).</summary>
+        public const double SettleS = 0.3;
         /// <summary>Real seconds back on the upper stage before Lift goes on: a vessel change that arrives just after the
         /// load would stop it again.</summary>
         public const double BackSettleS = 1;
@@ -109,8 +108,7 @@ namespace SkySpaceAgency.Return.Session
                 if (bridge.Phase != BridgePhase.FlyingStage || !Same(read.ActiveGuid, boosterGuid) || pausedOnBooster)
                     return BoosterAction.None;
                 if (double.IsNaN(onBoosterSince)) onBoosterSince = read.RealTime;
-                double there = read.RealTime - onBoosterSince;
-                if (there < SettleS || (!read.VesselReady && there < SettleMaxS)) return BoosterAction.None;
+                if (read.RealTime - onBoosterSince < SettleS) return BoosterAction.None;
                 pausedOnBooster = true;
                 return BoosterAction.PauseOnBooster;
             }

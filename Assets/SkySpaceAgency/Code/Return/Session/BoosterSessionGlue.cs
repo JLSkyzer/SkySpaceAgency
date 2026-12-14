@@ -42,7 +42,6 @@ namespace SkySpaceAgency.Return.Session
                     ActiveGuid = VesselId(vessel),
                     UT = GeneralTools.Current_UT,
                     RealTime = UnityEngine.Time.realtimeSinceStartup,
-                    VesselReady = vessel?.VesselDeltaV != null && vessel.VesselDeltaV.TotalDeltaVActual > 0,
                 };
                 switch (session.Step(read))
                 {
