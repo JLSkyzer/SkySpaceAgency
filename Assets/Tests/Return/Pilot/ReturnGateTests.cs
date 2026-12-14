@@ -21,6 +21,28 @@ public class ReturnGateTests
     }
 
     [Test]
+    public void FlipPush_OnlyWithTheStageFarAndNotOnACollisionPath()
+    {
+        // Straight in the plume of the planned burn: the flip push does not judge a cone, only the distance.
+        Assert.IsTrue(ReturnGate.Flip(GateRead.Found, Evaluate(new Vec3(0, 0, 300), Vec3.Zero), 0.1).Open);
+        Assert.IsTrue(ReturnGate.Flip(GateRead.Found, Evaluate(new Vec3(300, 0, 0), Vec3.Zero), 0.1).Open);
+        Assert.IsFalse(ReturnGate.Flip(GateRead.Found, Evaluate(new Vec3(120, 0, 0), Vec3.Zero), 0.1).Open, "under the standoff");
+        var closing = Evaluate(new Vec3(200, 0, 0), new Vec3(-30, 0, 0));
+        Assert.IsFalse(ReturnGate.Flip(GateRead.Found, closing, 0.1).Open, "on a collision path");
+        Assert.IsTrue(ReturnGate.Flip(GateRead.NothingNearby, null, 0.1).Open);
+    }
+
+    [Test]
+    public void FlipPush_NeverOnAFailedStaleOrUnevaluatedRead()
+    {
+        Assert.IsFalse(ReturnGate.Flip(GateRead.Failed, AllPass(), 0).Open);
+        Assert.IsFalse(ReturnGate.Flip(GateRead.Found, AllPass(), 0.6).Open);
+        Assert.IsFalse(ReturnGate.Flip(GateRead.Found, AllPass(), double.NaN).Open);
+        Assert.IsFalse(ReturnGate.Flip(GateRead.NothingNearby, null, 2.0).Open);
+        Assert.IsFalse(ReturnGate.Flip(GateRead.Found, null, 0.1).Open);
+    }
+
+    [Test]
     public void FailedRead_NeverFires()
     {
         Assert.IsFalse(ReturnGate.Fire(GateRead.Failed, AllPass(), 0, 0).Open);

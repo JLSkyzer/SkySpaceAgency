@@ -344,14 +344,14 @@ namespace SkySpaceAgency.AppUI
                 case LiftReturnLiveState.Armed:
                     view.PillKind = StatusKind.Info;
                     view.PillText = double.IsNaN(live.SlackMps) ? "Return armed · measuring" : "Return armed · margin " + Signed(live.SlackMps) + " m/s";
-                    view.Rows.Add(new ReturnRow("Margin now", double.IsNaN(live.SlackMps) ? Dash : Signed(live.SlackMps) + " m/s",
+                    view.Rows.Add(new ReturnRow("Margin if cut now", double.IsNaN(live.SlackMps) ? Dash : Signed(live.SlackMps) + " m/s",
                         double.IsNaN(live.SlackMps) ? StatusKind.Neutral : live.SlackMps > 0 ? StatusKind.Ok : StatusKind.Alert));
-                    view.Rows.Add(new ReturnRow("Needed", Dv(live.NeededMps) + " m/s"));
-                    view.Rows.Add(new ReturnRow("Booster holds", Dv(live.AvailableMps) + " m/s"));
+                    view.Rows.Add(new ReturnRow("Booster needs", Dv(live.NeededMps) + " m/s"));
+                    view.Rows.Add(new ReturnRow("Booster has if cut now", Dv(live.AvailableMps) + " m/s"));
                     view.Rows.Add(new ReturnRow("Expected cut", double.IsNaN(live.ExpectedCutS) ? Dash : "T+" + ReturnLiveModel.Met(live.ExpectedCutS)));
                     if (!double.IsNaN(live.ExpectedCutS) && !double.IsNaN(live.SinceLiftoffS) && live.ExpectedCutS > live.SinceLiftoffS)
                         view.Rows.Add(new ReturnRow("Cut in about", Dv(live.ExpectedCutS - live.SinceLiftoffS) + " s"));
-                    view.Lines.Add(new ReturnLine(WarningKind.Info, "The cut is decided from the booster's measured margin, not from this estimate."));
+                    view.Lines.Add(new ReturnLine(WarningKind.Info, "These are the booster alone, as if it were separated now: they fall while it burns, and it is cut when the margin is used up."));
                     break;
                 case LiftReturnLiveState.Cutting:
                     view.PillKind = StatusKind.Info; view.PillText = "Cutting the booster: throttle held at 0";

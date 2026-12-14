@@ -73,10 +73,12 @@ namespace SkySpaceAgency.AppUI.Localisation
             t("Nothing was armed: Lift flies as usual.", "Rien n'est armé : le décollage se fait normalement.");
             t("Return armed · measuring", "Retour armé · mesure");
             t("Return armed · margin {0} m/s", "Retour armé · marge {0} m/s");
-            t("Margin now", "Marge actuelle");
+            t("Margin if cut now", "Marge si coupé maintenant");
+            t("Booster needs", "Il faut au booster");
             t("Expected cut", "Coupure prévue");
             t("Cut in about", "Coupure dans environ");
-            t("The cut is decided from the booster's measured margin, not from this estimate.", "La coupure est décidée d'après la marge mesurée du booster, pas d'après cette estimation.");
+            t("Booster has if cut now", "Il lui reste si coupé maintenant");
+            t("These are the booster alone, as if it were separated now: they fall while it burns, and it is cut when the margin is used up.", "Ces chiffres sont ceux du booster seul, comme s'il était séparé maintenant : ils baissent pendant qu'il brûle, et il est coupé quand la marge est épuisée.");
             t("Cutting the booster: throttle held at 0", "Coupure du booster : gaz maintenus à 0");
             t("Separating: checking the split", "Séparation : vérification");
             t("Separated: settling the upper stage", "Séparé : stabilisation de l'étage supérieur");

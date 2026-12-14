@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using SkySpaceAgency.KSPService;
 using SkySpaceAgency.Landing;
+using SkySpaceAgency.Rendezvous;
 using SkySpaceAgency.Transfer;
 using KSP.Sim;
 using KSP.Sim.impl;
@@ -44,15 +45,22 @@ namespace SkySpaceAgency.Return.Pilot.Game
     /// cycle's clearance read says the upper stage is out of the way of the burn that is planned now (every check passes), or
     /// that nothing is near. The read is made every Update with the plume direction of the CURRENT planned burn; the gate
     /// (ReturnGate.Fire) also refuses a read that failed, is older than 0.5 s, or was made for a direction that has since moved
-    /// by more than 5 degrees. BoostBackBurn asks the gate every frame and cuts the throttle the frame it shuts. The flip is
-    /// unpowered (rotation only). Every other phase sets the throttle to 0 each Update; an exception, a reset, a vessel
-    /// change or an abort cuts it too.
+    /// by more than 5 degrees. BoostBackBurn asks the gate every frame and cuts the throttle the frame it shuts. During the
+    /// flip, RCS is on and the main engine may give a very small push so its gimbal helps the turn (ReturnGate.Flip: the upper
+    /// stage farther than the standoff and not on a collision path). Every other phase sets the throttle to 0 each Update; an
+    /// exception, a reset, a vessel change or an abort cuts it too.
     ///
     /// Warp is held at 1x for the whole run (the burn and the flip are flown, never warped).
     /// </summary>
     public sealed partial class ReturnPilot : PilotBase
     {
         public static ReturnPilot Instance { get; private set; }
+
+        /// <summary>The throttle of the main engine during the flip: enough for the gimbal to help, hardly any push.</summary>
+        public const double FlipThrottle = 0.05;
+        // Engines whose lowest throttle is above this share of their thrust push too hard for the flip.
+        const double FlipMaxMinThrustFraction = 0.15;
+        bool flip_powered, flip_rcs_set;
 
         readonly ILogger logger = ModIdentity.Logger("Return");
         readonly BurndV burn_dV = new BurndV();
@@ -208,6 +216,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
         /// <summary>Throttle 0 and the SAS lock off: the safe state every stop leaves the vessel in.</summary>
         void SafeStop()
         {
+            RestoreFlipRcs();
             StopFollowedLand();   // a Return that follows Land stops it first (Land zeroes the throttle and lets go of the attitude)
             try { boost?.Release(); } catch (Exception e) { logger.LogWarning("[Return] release of the burn failed: " + e.Message); }
             try { flip_hold.Release(); coast_hold.Release(); } catch (Exception e) { logger.LogWarning("[Return] release of the holds failed: " + e.Message); }
@@ -286,6 +295,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
             double now = SafeUT();
             state = ReturnPhases.Begin(now);
             flip_held = false;
+            flip_powered = false;
             rejected_logged = false;
             ignited_once = false;
             abort_requested = false;
@@ -436,7 +446,9 @@ namespace SkySpaceAgency.Return.Pilot.Game
                 case ReturnPhase.Flip:
                     if (boost != null)
                     {
-                        boost.Update();                       // unpowered: rotation only, throttle 0 until lined up (the gate is shut here anyway)
+                        boost.Update();                       // turns; the engine gives a very small push when the flip gate allows it
+                        if (flip_powered)
+                            LightEnginesIfNeeded(vessel, engine);
                     }
                     else
                     {
@@ -468,11 +480,11 @@ namespace SkySpaceAgency.Return.Pilot.Game
             current_vessel.SetThrottle(0);
         }
 
-        // An engine is lit only inside the burn, once the vessel is lined up and the gate is open (the booster's engines are usually
-        // still lit after the separation, and then nothing is done).
+        // An engine is lit only for the flip's push or inside the burn, and only when the gate is open (the booster's engines are
+        // usually still lit after the separation, and then nothing is done).
         void LightEnginesIfNeeded(VesselComponent vessel, EngineStatus engine)
         {
-            if (ignited_once || boost == null || !boost.InBurnStep || engine.Lit > 0 || !engine.Readable)
+            if (ignited_once || boost == null || (state.Phase != ReturnPhase.Flip && !boost.InBurnStep) || engine.Lit > 0 || !engine.Readable)
                 return;
             if (!FireGate().Open)
                 return;
@@ -492,9 +504,12 @@ namespace SkySpaceAgency.Return.Pilot.Game
 
         void OnPhaseChanged(ReturnPhase from, ReturnPhase to, VesselComponent vessel, double now)
         {
+            if (from == ReturnPhase.Flip)
+                RestoreFlipRcs();
             if (to == ReturnPhase.Flip)
             {
                 flip_held = false;
+                StartFlipAids(vessel);
             }
             else if (to == ReturnPhase.Coast)
             {
@@ -504,6 +519,47 @@ namespace SkySpaceAgency.Return.Pilot.Game
                 ZeroThrottle();
                 LogPrediction(vessel, now, "coast start");
             }
+        }
+
+        // The flip's helpers: RCS on (restored when the flip ends, however it ends), and the decision whether the main engine
+        // may give its small push. An engine that cannot throttle low would push hard: then the flip stays rotation only.
+        void StartFlipAids(VesselComponent vessel)
+        {
+            flip_powered = false;
+            try
+            {
+                double min = 0, max = 0;
+                foreach (EngineInfo e in engines.ReadEngines(vessel))
+                {
+                    if (!e.IsValid) continue;
+                    min += e.MinThrust;
+                    max += e.MaxThrust;
+                }
+                flip_powered = max > 0 && min / max <= FlipMaxMinThrustFraction;
+                logger.LogInfo(flip_powered
+                    ? string.Format(Inv, "[Return] flip: a small push of the main engine (throttle {0:0.00}) once the upper stage is {1:0} m away", FlipThrottle, gate_params.FlipStandoffMeters)
+                    : string.Format(Inv, "[Return] flip: rotation only (the engines cannot throttle low: minimum {0:0} of {1:0} kN)", min, max));
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning("[Return] flip: engines not read, rotation only: " + e.Message);
+            }
+            try
+            {
+                DockingParts.SetRcs(vessel, true);
+                flip_rcs_set = true;
+                logger.LogInfo("[Return] flip: RCS on");
+            }
+            catch (Exception e) { logger.LogWarning("[Return] flip: RCS not switched on: " + e.Message); }
+        }
+
+        void RestoreFlipRcs()
+        {
+            if (!flip_rcs_set)
+                return;
+            flip_rcs_set = false;
+            try { DockingParts.RestoreRcs(OwnVesselStop.Find(vessel_id)); }
+            catch (Exception e) { logger.LogWarning("[Return] flip: RCS not restored: " + e.Message); }
         }
 
         // The end of the coast WITHOUT a hand-over to Land: nothing lights, SAS holds retrograde, the vessel is the player's (or the
@@ -527,12 +583,14 @@ namespace SkySpaceAgency.Return.Pilot.Game
         /// <summary>The fire gate of this moment (what BoostBackBurn asks every frame).</summary>
         GateDecision FireGate()
         {
-            if (state.Phase != ReturnPhase.Boostback)
+            bool flipping = state.Phase == ReturnPhase.Flip && flip_powered;
+            if (!flipping && state.Phase != ReturnPhase.Boostback)
                 return new GateDecision(false, "not in the boostback phase");
             double now = GeneralTools.Current_UT;
             double age = double.IsNaN(read_UT) ? double.NaN : now - read_UT;
-            double drift = DirectionDrift();
-            GateDecision d = ReturnGate.Fire(gate_read, gate_result, age, drift, gate_params, read_plume_error_deg);
+            GateDecision d = flipping
+                ? ReturnGate.Flip(gate_read, gate_result, age, gate_params)
+                : ReturnGate.Fire(gate_read, gate_result, age, DirectionDrift(), gate_params, read_plume_error_deg);
             string key = d.Open ? "open" : "shut:" + d.Reason;
             if (key != last_gate_key)
             {
@@ -568,7 +626,8 @@ namespace SkySpaceAgency.Return.Pilot.Game
             {
                 TargetLatitude = () => place.Latitude,
                 TargetLongitude = () => place.Longitude,
-                PoweredFlip = () => false,                  // the flip is rotation only: SAS, reaction wheels, RCS
+                PoweredFlip = () => state.Phase == ReturnPhase.Flip && flip_powered,
+                ThrottleCap = () => state.Phase == ReturnPhase.Flip ? FlipThrottle : 1,
                 MaxAccel = context_max_accel,
                 MayFire = () => FireGate().Open,
                 MayTurn = () => state.Phase == ReturnPhase.Flip || state.Phase == ReturnPhase.Boostback,

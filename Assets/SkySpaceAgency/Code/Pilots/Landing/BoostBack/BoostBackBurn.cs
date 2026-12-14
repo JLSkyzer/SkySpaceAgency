@@ -233,7 +233,7 @@ namespace SkySpaceAgency.Landing
             // frame the gate shuts. The Land pilot has none: Gated(x, true) is x.
             double wanted = Throttle(powered, error, left, max_accel);
             bool may_fire = context.FireAllowed();
-            double applied = Gated(wanted, may_fire);
+            double applied = Gated(Math.Min(wanted, context.Cap()), may_fire);
             if (!may_fire && wanted > 0)
             {
                 if (!gate_was_shut)
@@ -247,10 +247,12 @@ namespace SkySpaceAgency.Landing
                 logger.LogInfo($"{LogTag} gate open again: the burn goes on");
             }
             current_vessel.SetThrottle((float)applied);
-            status_line = !may_fire && wanted > 0
-                ? $"{StatusTag} held: the gate is shut, {left:n0} m/s to go"
-                : step == Step.Turn
+            status_line = step == Step.Turn
+                ? may_fire
                     ? $"{StatusTag} powered flip, {error:n0}° to go, {left:n0} m/s to burn"
+                    : $"{StatusTag} turning for a {left:n0} m/s burn ({error:n0}° to go)"
+                : !may_fire && wanted > 0
+                    ? $"{StatusTag} held: the gate is shut, {left:n0} m/s to go"
                     : $"{StatusTag} {left:n0} m/s to go";
         }
 

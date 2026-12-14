@@ -2,6 +2,11 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### The booster's flip uses the engine and RCS (2026-12-14; not yet checked in game)
+
+- Seen in game: after the separation the flip was rotation only, on reaction wheels, and timed out after 60 s, so the engines never lit for the flight back. During the flip RCS is now on, and the main engine gives a very small push (5 % throttle) so its gimbal helps the turn, but only once the upper stage is at least 160 m away and not on a collision path. Engines that cannot throttle low stay off until the flip is done. The flip now has 120 s.
+- The launch tab's live figures now say they are the booster's as if it were separated at that instant ("Margin if cut now", "Booster needs", "Booster has if cut now").
+
 ### A booster with landing legs or parachutes is now accepted (2026-12-14; not yet checked in game)
 
 - Seen in game: once legs were fitted to the booster, "Plan the return" answered that no stage qualified and Start was refused. A separation that takes landing legs or parachutes with it is now allowed: they are the booster's own landing gear. A separation that would take your control part or a docking port is still refused.

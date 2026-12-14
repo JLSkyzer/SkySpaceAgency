@@ -152,7 +152,7 @@ namespace SkySpaceAgency.AppUI.Localisation
             t("Idle: no return in progress", "Au repos : aucun retour en cours");
             t("Separation: the stage is released", "Séparation : l'étage est libéré");
             t("Clearance: waiting, no engine lights until every check passes", "Dégagement : attente, aucun moteur avant que tous les contrôles passent");
-            t("Flip: turning to the burn attitude (rotation only)", "Retournement : rotation vers l'attitude de poussée");
+            t("Flip: turning to the burn attitude", "Retournement : rotation vers l'attitude de poussée");
             t("Boostback: burning towards the place", "Boostback : poussée vers le lieu");
             t("Coast: falling towards the atmosphere", "Croisière : chute vers l'atmosphère");
             t("Entry burn: slowing down before the atmosphere", "Freinage de rentrée : ralentir avant l'atmosphère");

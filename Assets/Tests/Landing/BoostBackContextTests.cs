@@ -55,6 +55,15 @@ public class BoostBackContextTests
     }
 
     [Test]
+    public void Cap_IsOneWithoutADelegate_AndNeverMoreThanAsked()
+    {
+        Assert.AreEqual(1.0, new BoostBackContext().Cap(), 0);
+        Assert.AreEqual(0.05, new BoostBackContext { ThrottleCap = () => 0.05 }.Cap(), 0);
+        Assert.AreEqual(0.0, new BoostBackContext { ThrottleCap = () => double.NaN }.Cap(), 0);
+        Assert.AreEqual(0.0, new BoostBackContext { ThrottleCap = () => throw new InvalidOperationException("no read") }.Cap(), 0);
+    }
+
+    [Test]
     public void DefaultTags_AreTheLandTexts()
     {
         var c = new BoostBackContext();

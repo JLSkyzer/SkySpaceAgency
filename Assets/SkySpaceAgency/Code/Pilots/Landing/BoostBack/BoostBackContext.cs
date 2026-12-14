@@ -19,6 +19,8 @@ namespace SkySpaceAgency.Landing
         public Func<bool> PoweredFlip;
         // Full-thrust acceleration (m/s^2) of the engines the burn flies with.
         public Func<double> MaxAccel;
+        // Null: no cap. The highest throttle the burn may apply right now (the Return's flip: a very small push).
+        public Func<double> ThrottleCap;
 
         // Null (Land): always allowed. Return: the clearance gate. While it answers false the throttle
         // is 0, whatever the burn wants; it is asked every frame, and a burn under way is cut at once.
@@ -64,6 +66,22 @@ namespace SkySpaceAgency.Landing
             catch (Exception)
             {
                 return false;
+            }
+        }
+
+        // The cap of this moment; 1 without a delegate, 0 when the delegate throws (never more than asked).
+        public double Cap()
+        {
+            if (ThrottleCap == null)
+                return 1;
+            try
+            {
+                double c = ThrottleCap();
+                return double.IsNaN(c) ? 0 : c;
+            }
+            catch (Exception)
+            {
+                return 0;
             }
         }
 

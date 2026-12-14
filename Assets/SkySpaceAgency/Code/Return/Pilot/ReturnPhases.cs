@@ -55,7 +55,7 @@ namespace SkySpaceAgency.Return.Pilot
         public double AttitudeToleranceDeg = 5;
         /// <summary>How long the attitude error must stay under the tolerance, in seconds (0 = at once).</summary>
         public double SettleTime = 1;
-        public double FlipTimeout = 60;
+        public double FlipTimeout = 120;
         public double BoostbackTimeout = 300;
         public double CoastTimeout = 7200;
         public double EntryBurnTimeout = 120;
@@ -80,7 +80,7 @@ namespace SkySpaceAgency.Return.Pilot
             switch (phase)
             {
                 case ReturnPhase.Clearance: return ClearanceTimeoutOk;
-                case ReturnPhase.Flip: return Pos(FlipTimeout, 60);
+                case ReturnPhase.Flip: return Pos(FlipTimeout, 120);
                 case ReturnPhase.Boostback: return Pos(BoostbackTimeout, 300);
                 case ReturnPhase.Coast: return Pos(CoastTimeout, 7200);
                 case ReturnPhase.EntryBurn: return Pos(EntryBurnTimeout, 120);
@@ -473,7 +473,7 @@ namespace SkySpaceAgency.Return.Pilot
                 case ReturnPhase.Idle: return "Idle: no return in progress";
                 case ReturnPhase.Separation: return "Separation: the stage is released";
                 case ReturnPhase.Clearance: return "Clearance: waiting, no engine lights until every check passes";
-                case ReturnPhase.Flip: return "Flip: turning to the burn attitude (rotation only)";
+                case ReturnPhase.Flip: return "Flip: turning to the burn attitude";
                 case ReturnPhase.Boostback: return "Boostback: burning towards the place";
                 case ReturnPhase.Coast: return "Coast: falling towards the atmosphere";
                 case ReturnPhase.EntryBurn: return "Entry burn: slowing down before the atmosphere";

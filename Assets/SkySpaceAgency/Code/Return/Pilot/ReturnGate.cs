@@ -35,11 +35,14 @@ namespace SkySpaceAgency.Return.Pilot
         /// <summary>The real plume (engines now) may be this far (degrees) from the plume the read assumed (the planned burn)
         /// before the gate shuts: the vessel does not point where the plan says, or the frame convention is wrong.</summary>
         public double MaxPlumeErrorDeg = 20.0;
+        /// <summary>The flip's small push sweeps the plume through every direction: the upper stage must be at least this far (m).</summary>
+        public double FlipStandoffMeters = 160.0;
 
         public bool IsValid => Ok(MaxReadAgeSeconds) && MaxReadAgeSeconds > 0
             && Ok(MaxDirectionDriftDeg) && MaxDirectionDriftDeg >= 0
             && Ok(AttitudeMarginDeg) && AttitudeMarginDeg >= 0
-            && Ok(MaxPlumeErrorDeg) && MaxPlumeErrorDeg >= 0;
+            && Ok(MaxPlumeErrorDeg) && MaxPlumeErrorDeg >= 0
+            && Ok(FlipStandoffMeters) && FlipStandoffMeters >= 0;
 
         static bool Ok(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
     }
@@ -129,6 +132,29 @@ namespace SkySpaceAgency.Return.Pilot
             if (result.DistanceOk && result.PathOk)
                 return new GateDecision(true, "the stage is far enough and not on a collision path (no burn ahead)");
             return new GateDecision(false, result.Reason ?? "the distance or path check fails");
+        }
+
+        /// <summary>
+        /// May the main engine give its small push DURING the flip (the gimbal helps the booster turn)? The plume sweeps
+        /// round while it turns, so no cone can be judged: the upper stage must be at least
+        /// <see cref="GateParams.FlipStandoffMeters"/> away and not on a collision path, and the read fresh.
+        /// </summary>
+        public static GateDecision Flip(GateRead read, ClearanceResult result, double readAgeSeconds, GateParams parameters = null)
+        {
+            GateParams p = parameters != null && parameters.IsValid ? parameters : new GateParams();
+            if (read == GateRead.Failed)
+                return new GateDecision(false, "the clearance read failed");
+            if (!IsFinite(readAgeSeconds) || readAgeSeconds < 0 || readAgeSeconds > p.MaxReadAgeSeconds)
+                return new GateDecision(false, "the clearance read is not fresh");
+            if (read == GateRead.NothingNearby)
+                return new GateDecision(true, "nothing nearby");
+            if (result == null || result.BadInput)
+                return new GateDecision(false, "the clearance was not evaluated");
+            if (!IsFinite(result.Distance) || result.Distance < p.FlipStandoffMeters)
+                return new GateDecision(false, "the upper stage is closer than " + p.FlipStandoffMeters.ToString("0", Inv) + " m");
+            if (!result.PathOk)
+                return new GateDecision(false, "the upper stage is on a collision path");
+            return new GateDecision(true, "the upper stage is far enough for the flip push");
         }
 
         static bool IsFinite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);

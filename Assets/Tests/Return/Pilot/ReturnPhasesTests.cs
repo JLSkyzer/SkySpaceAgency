@@ -281,7 +281,7 @@ public class ReturnPhasesTests
     public void Timeout_Flip()
     {
         var i = Nominal(0); i.AttitudeErrorDeg = 40;
-        ExpectTimeout(ReturnPhase.Flip, 60, "flip timeout", i);
+        ExpectTimeout(ReturnPhase.Flip, 120, "flip timeout", i);
     }
 
     [Test]
@@ -321,7 +321,7 @@ public class ReturnPhasesTests
     {
         var p = new ReturnPhaseParams { BoostbackTimeout = 20, FlipTimeout = double.NaN, CoastTimeout = -5 };
         Assert.AreEqual(20, p.TimeoutOf(ReturnPhase.Boostback));
-        Assert.AreEqual(60, p.TimeoutOf(ReturnPhase.Flip));
+        Assert.AreEqual(120, p.TimeoutOf(ReturnPhase.Flip));
         Assert.AreEqual(7200, p.TimeoutOf(ReturnPhase.Coast));
         Assert.IsTrue(double.IsPositiveInfinity(p.TimeoutOf(ReturnPhase.Landed)));
         ReturnState s = InPhase(ReturnPhase.Boostback, 0);

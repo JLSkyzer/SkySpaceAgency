@@ -384,7 +384,7 @@ public class LiftReturnUiModelTests
         Assert.IsTrue(v.Shown);
         Assert.AreEqual(StatusKind.Info, v.PillKind);
         StringAssert.Contains("+80 m/s", v.PillText);
-        Assert.AreEqual("+80 m/s", v.Rows.First(r => r.Label == "Margin now").Value);
+        Assert.AreEqual("+80 m/s", v.Rows.First(r => r.Label == "Margin if cut now").Value);
         Assert.AreEqual("T+" + ReturnLiveModel.Met(95), v.Rows.First(r => r.Label == "Expected cut").Value);
         Assert.AreEqual("55 s", v.Rows.First(r => r.Label == "Cut in about").Value);
     }
@@ -398,8 +398,8 @@ public class LiftReturnUiModelTests
         live.AvailableMps = double.NaN;
         var v = LiftReturnUiModel.Live(live);
         StringAssert.Contains("measuring", v.PillText);
-        Assert.AreEqual(ReturnLiveModel.Dash, v.Rows.First(r => r.Label == "Margin now").Value);
-        Assert.AreEqual(ReturnLiveModel.Dash + " m/s", v.Rows.First(r => r.Label == "Needed").Value);
+        Assert.AreEqual(ReturnLiveModel.Dash, v.Rows.First(r => r.Label == "Margin if cut now").Value);
+        Assert.AreEqual(ReturnLiveModel.Dash + " m/s", v.Rows.First(r => r.Label == "Booster needs").Value);
     }
 
     [Test]

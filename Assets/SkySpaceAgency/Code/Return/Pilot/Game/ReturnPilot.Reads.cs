@@ -272,7 +272,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
         void UpdateClearance(VesselComponent vessel, double now)
         {
             // Every frame while an engine may run, five times a second otherwise (the read walks every vessel).
-            bool burning = state.Phase == ReturnPhase.Boostback;
+            bool burning = state.Phase == ReturnPhase.Boostback || (state.Phase == ReturnPhase.Flip && flip_powered);
             if (!burning && now < next_read_UT)
                 return;
             next_read_UT = now + 0.2;

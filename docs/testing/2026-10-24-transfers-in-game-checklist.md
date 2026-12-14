@@ -642,3 +642,11 @@ Option **Plan the return** (onglet Lift, ADVANCED), **désactivée par défaut**
 - Comparer prédit et réel : instant de coupure, marge, Δv restant du 2e étage (lignes `cut:` et `SEPARATED`).
 - Auto-staging : `[Staging] auto-staging suspended: the Lift is separating the booster` pendant la séquence, puis `resumed`.
 - **Booster avec pieds ou parachutes** (2026-12-14) : ajouter des pieds d'atterrissage au booster ; **Vérifier le plan** doit le proposer (avant : « Pas d'étage booster ») et la séparation doit avoir lieu.
+
+## 35. Retournement du booster avec moteur et RCS (2026-12-14)
+
+- Après la séparation, passer sur le booster et appuyer sur **Revenir** : pendant le retournement, RCS s'allume et le moteur principal pousse très peu (gaz 0,05) une fois l'étage supérieur à 160 m. Le retournement doit finir en bien moins de 60 s, puis le boostback démarre seul.
+- Lignes à lire : `[Return] flip: a small push …`, `[Return] flip: RCS on`, `[Return] gate: open: …`, `lined up after N s (powered flip)`, `[Docking] RCS restored`.
+- Vérifier que le booster ne touche ni ne grille l'étage supérieur, et que RCS revient à son état d'avant après le retournement (aussi après un abandon).
+- Dans l'onglet de lancement, les chiffres disent « si coupé maintenant » : comparer aux valeurs au moment de la coupure.
+
