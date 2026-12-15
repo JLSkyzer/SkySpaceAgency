@@ -676,3 +676,8 @@ Lancer avec **Prévoir le retour** activé, et les points de récupération de R
 - [ ] Le RCS reste allumé jusqu'à la fin du retour.
 - [ ] La ligne `[EntryGuidance] done at` porte « landing burn due », nettement sous 2000 m.
 - [ ] La poussée d'atterrissage est courte, le booster ne la rate pas, et l'écart au point est plus faible qu'avant (383 m).
+
+## 39. Retournement sans dépassement (2026-12-15)
+
+- [ ] Le retournement arrive sur la direction en 15 à 20 s et s'y arrête, sans repartir de l'autre côté.
+- [ ] Sans les ailes, le booster ne tourne pas sur lui-même pendant la descente, et la ligne `[EntryGuidance] done at` annonce un écart « along » faible.

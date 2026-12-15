@@ -2,6 +2,10 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### Booster return: the flip brakes before the goal (2026-12-15; not yet checked in game)
+
+- **Overshoot.** Seen in game: pointed straight at the goal, the SAS reached 28°/s, did not brake and swung 144° past it, two or three times over. The direction it is given now moves toward the goal, speeding up and braking at 2.5°/s² and 15°/s at most (about 15 to 20 s for a flip).
+
 ### Booster return: faster flip and a later landing burn (2026-12-14; not yet checked in game)
 
 - **Slow turns.** Seen in game: the flip took 80 s. The game's locked SAS brakes above 0.1 rad/s whatever the vessel can do. Far from the wanted attitude, the SAS now points at it directly, and locks only when close. This also applies to the Land tab's boost-back.

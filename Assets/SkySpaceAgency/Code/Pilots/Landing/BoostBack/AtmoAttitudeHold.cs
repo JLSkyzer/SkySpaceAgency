@@ -265,6 +265,7 @@ namespace SkySpaceAgency.Landing
         // the roll only damped); close, it locks the whole attitude.
         public const double slew_above_deg = 25, lock_below_deg = 10;
         bool slewing;
+        readonly SlewProfile slew = new SlewProfile();
 
         public static bool SlewNeeded(double nose_error, bool was_slewing) =>
             nose_error > (was_slewing ? lock_below_deg : slew_above_deg);
@@ -282,11 +283,13 @@ namespace SkySpaceAgency.Landing
             slewing = SlewNeeded(nose_error_deg, slewing);
             if (slewing)
             {
+                Vector3d aim = slew.Next(current_nose, nose.normalized, KTools.GeneralTools.Current_UT);
                 autopilot.SAS.lockedMode = false;
-                autopilot.SAS.SetTargetOrientation(new Vector(frame, nose.normalized), false);
+                autopilot.SAS.SetTargetOrientation(new Vector(frame, aim), false);
             }
             else
             {
+                slew.Reset();
                 // Same full-orientation lock as Lift's roll program (see Ascent's class comment): it
                 // pins the nose and the roll at once.
                 autopilot.SAS.LockRotation(new Rotation(frame, Ascent.RotationFromNoseAndDorsal(nose, dorsal)));
@@ -321,6 +324,7 @@ namespace SkySpaceAgency.Landing
             if (autopilot?.SAS != null)
                 autopilot.SAS.lockedMode = false;
             slewing = false;
+            slew.Reset();
         }
     }
 }
