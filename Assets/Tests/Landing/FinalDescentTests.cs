@@ -118,4 +118,26 @@ public class FinalDescentTests
         Assert.IsFalse(FinalDescent.IsFinal(50));
         Assert.IsFalse(FinalDescent.IsFinal(double.NaN));
     }
+
+    [Test]
+    public void TheLeanFadesOutNearTheGround()
+    {
+        Assert.AreEqual(15, FinalDescent.TiltCap(50), 1e-12);
+        Assert.AreEqual(15, FinalDescent.TiltCap(double.NaN), 1e-12);
+        Assert.AreEqual(15, FinalDescent.TiltCap(30), 1e-12);
+        Assert.AreEqual(8.5, FinalDescent.TiltCap(21), 1e-9);
+        Assert.AreEqual(2, FinalDescent.TiltCap(12), 1e-12);
+        Assert.AreEqual(2, FinalDescent.TiltCap(9.7), 1e-12);
+    }
+
+    [Test]
+    public void ADriftNearTheGround_LeansLessThanHigherUp()
+    {
+        double high = FinalDescent.TiltDegrees(3.7, 9.81, 45);
+        double low = FinalDescent.TiltDegrees(3.7, 9.81, 10);
+        Assert.AreEqual(15, high, 1e-12);
+        Assert.AreEqual(2, low, 1e-12);
+        // A small drift is not made bigger by the cap.
+        Assert.AreEqual(Math.Atan(0.1 / 9.81) * 180 / Math.PI, FinalDescent.TiltDegrees(0.1, 9.81, 10), 1e-12);
+    }
 }

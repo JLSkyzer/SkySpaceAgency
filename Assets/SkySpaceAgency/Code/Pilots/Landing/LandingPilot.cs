@@ -1017,6 +1017,9 @@ namespace SkySpaceAgency.Landing
             logger.LogInfo($"[Landing] touchdown in {mode}: {how}" +
                 $", altitude {altitude:n1} m, fall speed {current_falling_speed:n2} m/s");
             current_vessel.SetThrottle(0);
+            LogTouchdownWatch("contact");
+            watch_until_UT = GeneralTools.Current_UT + touchdown_watch_after_s;
+            watch_next_UT = GeneralTools.Current_UT + touchdown_watch_period_s;
             LogStagedFinish();
             if (boost_back_run)
                 LogDistanceToTarget();
@@ -1089,6 +1092,7 @@ namespace SkySpaceAgency.Landing
             // Leg re-check and fallback (LandingGear). First, before the visibility test, so a
             // check pending at touchdown completes on time even with the Land tab hidden.
             gear.Update(current_vessel?.VesselComponent);
+            TickTouchdownWatch();
 
             if (!IsShown && !isRunning) return;
             if (current_vessel == null || current_vessel.VesselVehicle == null)

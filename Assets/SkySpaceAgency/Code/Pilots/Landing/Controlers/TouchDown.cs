@@ -260,7 +260,7 @@ namespace SkySpaceAgency.Landing
                 // SurfaceMovementRetrograde is a direction: the surface velocity is minus it, at
                 // the current surface speed.
                 Vector3d surface_velocity = retro_dir.vector.normalized * (-current_speed);
-                aim_dir = FinalDescent.AimDirection(HorizonUp.vector, surface_velocity, gravity_now);
+                aim_dir = FinalDescent.AimDirection(HorizonUp.vector, surface_velocity, gravity_now, landing.altitude);
                 final_tilt_deg = (float)Vector3d.Angle(aim_dir, HorizonUp.vector);
             }
 
@@ -349,7 +349,7 @@ namespace SkySpaceAgency.Landing
             double v_down = landing.current_falling_speed;
             double v_h = Math.Sqrt(Math.Max(0, (double)current_speed * current_speed - v_down * v_down));
             double gravity_now = current_vessel.VesselComponent.graviticAcceleration.magnitude;
-            double tilt_deg = FinalDescent.TiltDegrees(v_h, gravity_now);
+            double tilt_deg = FinalDescent.TiltDegrees(v_h, gravity_now, landing.altitude);
             logger.LogInfo($"[TouchDown] final descent: height {landing.altitude:n0} m, horizontal {v_h:n1} m/s, " +
                 $"fall {v_down:n1} m/s, tilt {tilt_deg:n1}°");
         }
