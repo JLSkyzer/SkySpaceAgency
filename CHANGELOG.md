@@ -2,6 +2,11 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### Booster landing: upright at contact, and a touchdown log (2026-12-15; not yet checked in game)
+
+- **Fell over after landing.** The booster landed 2.9 m from its target, then fell over (legs, engine and top decoupler destroyed within about 1.2 s). The log had nothing on how it leaned or spun at contact, so the cause is not proven. The thrust lean against the sideways drift now fades from 15° at 30 m to 2° at 12 m, so the legs meet the ground upright.
+- **Touchdown watch.** Twice a second over the last 50 m and the 6 s after contact, the log gets a `[Landing] touchdown watch` line: height, sideways and downward speed, lean off the vertical, spin.
+
 ### Booster return: the flip brakes before the goal (2026-12-15; not yet checked in game)
 
 - **Overshoot.** Seen in game: pointed straight at the goal, the SAS reached 28°/s, did not brake and swung 144° past it, two or three times over. The direction it is given now moves toward the goal, speeding up and braking at 2.5°/s² and 15°/s at most (about 15 to 20 s for a flip).

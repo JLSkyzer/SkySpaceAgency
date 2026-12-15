@@ -681,3 +681,7 @@ Lancer avec **Prévoir le retour** activé, et les points de récupération de R
 
 - [ ] Le retournement arrive sur la direction en 15 à 20 s et s'y arrête, sans repartir de l'autre côté.
 - [ ] Sans les ailes, le booster ne tourne pas sur lui-même pendant la descente, et la ligne `[EntryGuidance] done at` annonce un écart « along » faible.
+
+## 40. Redressement à l'atterrissage (2026-12-15)
+
+- [ ] Le booster se pose droit et reste debout. Sinon, envoyer les lignes `[Landing] touchdown watch` (inclinaison, vitesse latérale, rotation) des 50 derniers mètres et des 6 s après le contact.
