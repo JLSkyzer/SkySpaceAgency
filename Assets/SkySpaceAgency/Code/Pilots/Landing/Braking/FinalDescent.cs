@@ -59,6 +59,37 @@ namespace SkySpaceAgency.Landing.Braking
             return upUnit * Math.Cos(tilt) - drift * Math.Sin(tilt);
         }
 
+        // The descent profile of the last metres: one steady deceleration (DescentDecel) from wherever the burn hands over down to
+        // EndSpeed, reached StopMargin above the ground, then EndSpeed to the ground. `contactReading` is what the pilot's
+        // altitude reads once the vessel stands on the ground (about 9.7 m on the test booster: it is a reading of the vessel,
+        // not of its feet). There is no plateau: the speed only goes down.
+        public const double DescentDecel = 1.0;      // m/s²
+        public const double EndSpeed = 1.0;          // m/s, at most (the player's touch-down speed, when lower)
+        public const double StopMargin = 2.0;        // m above the contact reading
+        public const double DefaultContactReading = 9.7;
+
+        public static double EndSpeedFor(double touchDownSpeed) =>
+            Math.Min(EndSpeed, ContactSpeed(touchDownSpeed));
+
+        public static double StopHeight(double contactReading) =>
+            (double.IsNaN(contactReading) ? DefaultContactReading : contactReading) + StopMargin;
+
+        // The speed the profile wants at this altitude reading.
+        public static double ProfileSpeed(double height, double contactReading, double endSpeed)
+        {
+            double above = height - StopHeight(contactReading);
+            return endSpeed + (above > 0 ? Math.Sqrt(2 * DescentDecel * above) : 0);
+        }
+
+        // The deceleration to add to the hover thrust: the profile's own, in full when the vessel is at or above the profile,
+        // fading out over a metre per second under it (a vessel well under it holds its speed until the profile comes down).
+        public static double ProfileDecel(double height, double contactReading, double speedError)
+        {
+            if (double.IsNaN(height) || double.IsNaN(speedError) || height <= StopHeight(contactReading))
+                return 0;
+            return DescentDecel * Math.Max(0, Math.Min(1, speedError + 1));
+        }
+
         // How much slower than its speed profile the vessel may be before the throttle goes under the hover thrust, in m/s
         // of speed error: it then picks the speed back up at no more than this many m/s². Catching up fully made the
         // booster brake to a near stop, speed up, then brake again.

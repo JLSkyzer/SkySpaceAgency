@@ -1011,9 +1011,22 @@ namespace SkySpaceAgency.Landing
 
         // End of a landing, whichever the mode: no thrust, SAS holding attitude, autopilot off.
         // Nothing relights the engines afterwards, even on a bounce or a slide.
+        // Standing still on the ground after a final descent: what the altitude reads there is where the next profile ends.
+        void LearnContactReading()
+        {
+            var vessel = current_vessel.VesselComponent;
+            if (mode != Mode.TouchDown || vessel == null || !vessel.Landed || altitude < 0.5f || altitude > 60f
+                || Math.Abs(current_falling_speed) > 1.5)
+                return;
+            if (Math.Abs(settings.contact_reading.V - altitude) > 0.05)
+                logger.LogInfo($"[Landing] contact reading learned: {altitude:n1} m (was {settings.contact_reading.V:n1})");
+            settings.contact_reading.V = altitude;
+        }
+
         void FinishLanding(string how)
         {
             landed_finish = true;
+            LearnContactReading();
             logger.LogInfo($"[Landing] touchdown in {mode}: {how}" +
                 $", altitude {altitude:n1} m, fall speed {current_falling_speed:n2} m/s");
             current_vessel.SetThrottle(0);
@@ -1273,7 +1286,8 @@ namespace SkySpaceAgency.Landing
                 // Final descent: never aim below the contact speed floor, or a Touch-Down speed
                 // of 0 would hover instead of landing.
                 if (FinalDescent.IsFinal(altitude))
-                    brake.max_speed = Math.Max(brake.max_speed, (float)FinalDescent.ContactSpeed(settings.touch_down_speed.V));
+                    brake.max_speed = (float)FinalDescent.ProfileSpeed(altitude, settings.contact_reading.V,
+                        FinalDescent.EndSpeedFor(settings.touch_down_speed.V));
                 brake.gravity_compensation = true;
                 if (PrecisionActive)
                     UpdatePrecisionGuidance();

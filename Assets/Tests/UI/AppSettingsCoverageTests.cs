@@ -32,6 +32,7 @@ public class AppSettingsCoverageTests
         ["speed.kill_h_speed_ratio"] = "DronePilot, not enabled",
         // No control in the classic window either (LandingSettings, kept for the files).
         ["land.max_throttle_rate_per_sec"] = "no classic control",
+        ["land.contact_reading"] = "learned at each touchdown, not a setting",
     };
 
     // `new Setting<T>("key"`, `new ClampSetting<T>("key"`, `new EnumSetting<T>("key"`, the target-typed

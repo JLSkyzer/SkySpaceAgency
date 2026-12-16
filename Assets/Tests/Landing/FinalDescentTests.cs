@@ -150,4 +150,51 @@ public class FinalDescentTests
         Assert.AreEqual(-0.1, FinalDescent.ThrottleError(-0.1), 1e-12);
         Assert.AreEqual(0.0, FinalDescent.ThrottleError(double.NaN), 1e-12);
     }
+
+    const double Contact = 9.7;
+
+    [Test]
+    public void TheProfileIsOneSteadyDeceleration_WithNoPlateau()
+    {
+        double end = FinalDescent.EndSpeedFor(2.5);
+        Assert.AreEqual(1.0, end, 1e-12);
+        double previous = double.MaxValue;
+        for (double h = 60; h >= 0; h -= 0.25)
+        {
+            double v = FinalDescent.ProfileSpeed(h, Contact, end);
+            Assert.LessOrEqual(v, previous + 1e-12, "the speed only goes down");
+            previous = v;
+        }
+        double stop = FinalDescent.StopHeight(Contact);
+        Assert.AreEqual(end, FinalDescent.ProfileSpeed(stop, Contact, end), 1e-9);
+        Assert.AreEqual(end, FinalDescent.ProfileSpeed(Contact, Contact, end), 1e-9);
+        // At 50 m: about 9.7 m/s, reached by braking at 1 m/s² over the 38 m above the stop height.
+        Assert.AreEqual(1 + System.Math.Sqrt(2 * (50 - stop)), FinalDescent.ProfileSpeed(50, Contact, end), 1e-9);
+    }
+
+    [Test]
+    public void AVesselFollowingTheProfileLandsSoftly()
+    {
+        // Point mass, thrust = hover + the profile's deceleration, from 50 m at the profile speed.
+        double end = FinalDescent.EndSpeedFor(2.5), h = 50, v = FinalDescent.ProfileSpeed(50, Contact, end), g = 9.8, dt = 0.01;
+        for (int i = 0; i < 4000 && h > Contact; i++)
+        {
+            double error = v - FinalDescent.ProfileSpeed(h, Contact, end);
+            double a = g + FinalDescent.ThrottleError(error) + FinalDescent.ProfileDecel(h, Contact, error); // up
+            v -= (a - g) * dt;
+            h -= v * dt;
+            Assert.Greater(v, 0.5, "never stops or climbs");
+        }
+        Assert.LessOrEqual(v, 1.6, "the contact is soft");
+    }
+
+    [Test]
+    public void UnderTheProfile_TheDecelerationFadesOut_AndAtTheStopHeightItIsOff()
+    {
+        Assert.AreEqual(FinalDescent.DescentDecel, FinalDescent.ProfileDecel(30, Contact, 0.0), 1e-12);
+        Assert.AreEqual(0, FinalDescent.ProfileDecel(30, Contact, -1.0), 1e-12);
+        Assert.AreEqual(0.5 * FinalDescent.DescentDecel, FinalDescent.ProfileDecel(30, Contact, -0.5), 1e-12);
+        Assert.AreEqual(0, FinalDescent.ProfileDecel(FinalDescent.StopHeight(Contact), Contact, 3.0), 1e-12);
+        Assert.AreEqual(0, FinalDescent.ProfileDecel(double.NaN, Contact, 3.0), 1e-12);
+    }
 }

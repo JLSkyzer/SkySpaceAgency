@@ -2,6 +2,11 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### Booster landing: one steady slowdown to the ground (2026-12-16; not yet checked in game)
+
+- **No more plateau.** The last metres no longer cruise at about 5 m/s. The burn now hands over at about 9.7 m/s at 50 m, and a single profile of 1 m/s² takes the speed down to 1 m/s, reached 2 m above the contact, then to the ground. The thrust is the hover thrust plus that slowdown, and under the profile it holds the hover, so the speed only goes down.
+- **Contact reading learned.** The altitude reads about 9.7 m once the vessel stands on the ground (a reading of the vessel, not of its feet). Each touchdown stores it as `land.contact_reading` so the profile ends at the real ground; a different vessel crawls at 1 m/s for the first landing if its reading is lower.
+
 ### Booster landing: no speed pick-up in the last metres (2026-12-16; not yet checked in game)
 
 - **Brake, speed up, brake again.** The landing burn overshot its stop speed by about 1 m/s (4 m/s at 61 m instead of 5), then both regulators picked the speed back up to the profile before slowing again. Now, slower than the profile, the thrust holds the hover (burn: within 1 m/s; final descent: at most 0.25 m/s² of catching up), so the speed only goes down until the touchdown.

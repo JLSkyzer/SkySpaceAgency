@@ -694,3 +694,8 @@ Lancer avec **Prévoir le retour** activé, et les points de récupération de R
 ## 42. Pas de reprise de vitesse avant le toucher (2026-12-16)
 
 - [ ] Le booster ralentit sans jamais reprendre de la vitesse entre la fin du freinage et le toucher (lignes `touchdown watch`, qui donnent maintenant aussi la poussée : `down` ne remonte pas, la poussée ne plonge pas puis ne remonte pas).
+
+## 43. Ralentissement unique jusqu'au sol (2026-12-16)
+
+- [ ] Le booster passe 50 m à environ 9-10 m/s et ralentit sans palier jusqu'à environ 1 m/s à 2 m du sol (lignes `touchdown watch` : `down` baisse régulièrement, poussée stable).
+- [ ] Ligne `[Landing] contact reading learned` après le toucher ; le contact se fait à 1-2 m/s.

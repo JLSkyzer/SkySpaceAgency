@@ -171,7 +171,10 @@ namespace SkySpaceAgency.Landing
 
             // In the final descent, slower than the profile is held, not made up (FinalDescent.MaxCatchUp).
             float regulated_error = final_descent ? (float)FinalDescent.ThrottleError(delta_speed) : delta_speed;
-            float remaining_full_burn_time = regulated_error / accel;
+            // And the profile's own deceleration on top of the hover thrust: one steady slowdown to the ground, not a plateau.
+            float profile_decel = final_descent
+                ? (float)FinalDescent.ProfileDecel(landing.altitude, landing.settings.contact_reading.V, delta_speed) : 0;
+            float remaining_full_burn_time = (regulated_error + profile_decel) / accel;
             wanted_throttle = Mathf.Clamp(remaining_full_burn_time + min_throttle, 0, 1);
 
             // Precision landing: the guidance's throttle, or the planned brake throttle.

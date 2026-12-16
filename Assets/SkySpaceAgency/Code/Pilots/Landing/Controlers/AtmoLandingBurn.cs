@@ -43,8 +43,10 @@ namespace SkySpaceAgency.Landing
         // Touch Down's final descent (FinalDescent.FinalHeight, also 50 m) takes it from there.
         public const double final_height_m = 50;
 
-        // The speed the braking ends at - the player's Touch Down speed profile at final_height_m.
-        public static double FinalSpeed(LandingSettings settings) => settings.compute_limit_speed((float)final_height_m);
+        // The speed the braking ends at - the final descent's profile at final_height_m, from which one steady deceleration
+        // takes the vessel to the ground.
+        public static double FinalSpeed(LandingSettings settings) => Braking.FinalDescent.ProfileSpeed(final_height_m,
+            settings.contact_reading.V, Braking.FinalDescent.EndSpeedFor(settings.touch_down_speed.V));
 
         const double solve_interval_s = 0.1;
         // How much of the expected sideways acceleration the vessel gets: measured over

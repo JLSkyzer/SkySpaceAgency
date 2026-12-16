@@ -55,6 +55,8 @@ namespace SkySpaceAgency.Landing
         public ClampSetting<float> touch_down_ratio;
 
         public ClampSetting<float> touch_down_speed;
+        // What the altitude reads when the vessel stands on the ground; learned at each touchdown (FinalDescent).
+        public ClampSetting<float> contact_reading;
 
         // TARGET (precision landing). Waypoint list, map picker or manual lat/lon (LAND tab). On the
         // Atmo profile precision flies in Parachute mode only (the parachute precision return,
@@ -101,6 +103,7 @@ namespace SkySpaceAgency.Landing
             start_touchdown_altitude = new("land.touch_down_altitude", 1500, 500, 5000, file);
             touch_down_ratio = new("land.touch_down_ratio", 0.5f, 0.5f, 3, file);
             touch_down_speed = new("land.touch_down_speed", 2.5f, 0, 10, file);
+            contact_reading = new("land.contact_reading", (float)Braking.FinalDescent.DefaultContactReading, 0, 100, file);
 
             precision_landing = new("land.precision_landing", false, file);
             target_latitude = new("land.target_latitude", 0f, file);
