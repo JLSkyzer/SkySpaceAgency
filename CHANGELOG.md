@@ -2,6 +2,11 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### Booster landing: no engine cut before the touchdown (2026-12-16; not yet checked in game)
+
+- **Cut and relight.** The landing burn planned to stop exactly at 50 m, and the throttle lagged the plan, so it ended with a hard push in the last metres, ran through the stop speed and cut the engines; the final descent then relit them. The braking now ends 12 m higher, the extra braking fades out within 6 m/s of the stop speed down to a hover, and slower than that the thrust stays just under a hover instead of cutting. The final descent starts from the burn's throttle.
+- **Closer log.** Below 150 m the landing burn logs every 0.5 s instead of every 2 s.
+
 ### Booster landing: upright at contact, and a touchdown log (2026-12-15; not yet checked in game)
 
 - **Fell over after landing.** The booster landed 2.9 m from its target, then fell over (legs, engine and top decoupler destroyed within about 1.2 s). The log had nothing on how it leaned or spun at contact, so the cause is not proven. The thrust lean against the sideways drift now fades from 15° at 30 m to 2° at 12 m, so the legs meet the ground upright.

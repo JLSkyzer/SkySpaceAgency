@@ -131,6 +131,9 @@ namespace SkySpaceAgency.Landing
             smoothed_throttle = 0;
         }
 
+        // The throttle the burn before it ended on, so the final descent ramps from there and not from nothing.
+        public void SeedThrottle(float value) => smoothed_throttle = Mathf.Clamp01(value);
+
         public void computeGravityRatio()
         {
             // current_vessel.getInclination();

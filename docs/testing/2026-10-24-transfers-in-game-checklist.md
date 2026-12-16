@@ -685,3 +685,8 @@ Lancer avec **Prévoir le retour** activé, et les points de récupération de R
 ## 40. Redressement à l'atterrissage (2026-12-15)
 
 - [ ] Le booster se pose droit et reste debout. Sinon, envoyer les lignes `[Landing] touchdown watch` (inclinaison, vitesse latérale, rotation) des 50 derniers mètres et des 6 s après le contact.
+
+## 41. Freinage continu jusqu'au toucher (2026-12-16)
+
+- [ ] Le booster ralentit sans remonter ni couper les moteurs avant le toucher (lignes `[LandingBurn] braking`, toutes les 0,5 s sous 150 m : la vitesse verticale reste vers le bas).
+- [ ] Vu en jeu le 2026-12-16 : le booster atterrit debout (section 40).

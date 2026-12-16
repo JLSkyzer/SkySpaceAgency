@@ -57,7 +57,28 @@ namespace SkySpaceAgency.Landing
         const double full_throttle_within_deg = 5;
         // How fast the throttle may change (fraction per second), so ignition eases in.
         const float throttle_rate_per_s = 3;
-        const double log_interval_s = 2;
+        const double log_interval_s = 2, close_log_interval_s = 0.5, close_log_below_m = 150;
+
+        // The braking is planned to end this much higher than final_height_m: the throttle lags the plan, so it was
+        // always a little late and made up for it with a hard push in the last metres.
+        public const double stop_margin_m = 12;
+        // Within this of the stop speed the extra braking fades out, down to a hover at the stop speed, so the speed
+        // settles on it instead of running through it (the vessel climbed, the engines cut, then it fell and relit).
+        public const double flare_mps = 6;
+        // Slower than the stop speed: the share of the speed gap, in 1/s, made up by going under the hover thrust.
+        public const double hold_gain_per_s = 1.5;
+
+        /// <summary>The vertical thrust share (of the maximum thrust) to apply: the planned one far above the stop speed, fading
+        /// to the hover one (gravity against the thrust) at it, and a little under it when slower.</summary>
+        public static double Flare(double planned, double fall_speed, double stop_speed, double hover, double max_accel)
+        {
+            double excess = fall_speed - stop_speed;
+            if (double.IsNaN(excess) || double.IsNaN(hover) || !(max_accel > 0) || excess >= flare_mps)
+                return planned;
+            if (excess >= 0)
+                return hover + (Math.Max(planned, hover) - hover) * (excess / flare_mps);
+            return Math.Max(0, hover + hold_gain_per_s * excess / max_accel);
+        }
 
         readonly LandingPilot landing;
         readonly KSPVessel current_vessel;
@@ -142,6 +163,8 @@ namespace SkySpaceAgency.Landing
                 logger.LogInfo(string.Format(Inv, "[LandingBurn] handover to Touch Down at {0:0} m: {1:0.0} m/s down, {2:0.0} m/s sideways, " +
                     "throttle {3:0} %, {4:0} s after ignition", height, -v_vertical, horizontal.magnitude, throttle * 100, now - start_UT));
                 status_line = "Landing burn: final descent";
+                // Touch Down carries on from this throttle instead of from none.
+                landing.brake.SeedThrottle(throttle);
                 finished = true;
                 return;
             }
@@ -161,7 +184,7 @@ namespace SkySpaceAgency.Landing
             status_line = $"Landing burn: braking to stop {stop_height:n0} m up" +
                 (steer_to_target ? $", {Math.Sqrt(target_ahead * target_ahead + target_side * target_side):n0} m to the target" : "");
 
-            if (double.IsNaN(last_log_UT) || now - last_log_UT >= log_interval_s)
+            if (double.IsNaN(last_log_UT) || now - last_log_UT >= (height < close_log_below_m ? close_log_interval_s : log_interval_s))
             {
                 last_log_UT = now;
                 logger.LogInfo(string.Format(Inv,
@@ -185,7 +208,9 @@ namespace SkySpaceAgency.Landing
             double stop_speed = FinalSpeed(landing.settings);
 
             double tau = planner.ThrottleToStopAt(air, height, ground_altitude, v_horizontal, v_vertical, max_accel, stop_speed,
-                final_height_m, out double h, out _, out double t);
+                final_height_m + stop_margin_m, out double h, out _, out double t);
+            double hover = max_accel > 0 ? Math.Min(1, vessel.graviticAcceleration.magnitude / max_accel) : double.NaN;
+            tau = Flare(tau, -v_vertical, stop_speed, hover, max_accel);
             wanted_throttle = tau;
             stop_height = h;
             burn_left_s = t;
