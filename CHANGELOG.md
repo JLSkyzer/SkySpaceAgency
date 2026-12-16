@@ -2,6 +2,11 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### Booster landing: no speed pick-up in the last metres (2026-12-16; not yet checked in game)
+
+- **Brake, speed up, brake again.** The landing burn overshot its stop speed by about 1 m/s (4 m/s at 61 m instead of 5), then both regulators picked the speed back up to the profile before slowing again. Now, slower than the profile, the thrust holds the hover (burn: within 1 m/s; final descent: at most 0.25 m/s² of catching up), so the speed only goes down until the touchdown.
+- **Throttle in the log.** The touchdown watch lines now carry the applied throttle.
+
 ### Booster landing: no engine cut before the touchdown (2026-12-16; not yet checked in game)
 
 - **Cut and relight.** The landing burn planned to stop exactly at 50 m, and the throttle lagged the plan, so it ended with a hard push in the last metres, ran through the stop speed and cut the engines; the final descent then relit them. The braking now ends 12 m higher, the extra braking fades out within 6 m/s of the stop speed down to a hover, and slower than that the thrust stays just under a hover instead of cutting. The final descent starts from the burn's throttle.

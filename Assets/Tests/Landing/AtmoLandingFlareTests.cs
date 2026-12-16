@@ -24,7 +24,14 @@ public class AtmoLandingFlareTests
     }
 
     [Test]
-    public void SlowerThanTheStopSpeed_GoesJustUnderAHover_NeverCutsOrClimbs()
+    public void SlightlySlowerThanTheStopSpeed_HoldsTheHoverExactly_SoTheSpeedIsNotPickedUp()
+    {
+        Assert.AreEqual(Hover, AtmoLandingBurn.Flare(0.0, Stop - 0.5, Stop, Hover, Accel), 1e-12);
+        Assert.AreEqual(Hover, AtmoLandingBurn.Flare(0.4, Stop - AtmoLandingBurn.hold_band_mps, Stop, Hover, Accel), 1e-12);
+    }
+
+    [Test]
+    public void MuchSlowerThanTheStopSpeed_GoesJustUnderAHover_NeverCutsOrClimbs()
     {
         double tau = AtmoLandingBurn.Flare(0.0, 3, Stop, Hover, Accel);
         Assert.Less(tau, Hover);
@@ -45,7 +52,7 @@ public class AtmoLandingFlareTests
             double a = tau * Accel - 9.8; // up
             v -= a * 0.01;
             h -= v * 0.01;
-            Assert.GreaterOrEqual(v, Stop - 1.0, "no climb, no stall");
+            Assert.GreaterOrEqual(v, Stop - AtmoLandingBurn.hold_band_mps - 0.5, "no climb, no stall");
         }
         Assert.AreEqual(Stop, v, 0.5);
     }

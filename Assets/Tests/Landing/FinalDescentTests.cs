@@ -140,4 +140,14 @@ public class FinalDescentTests
         // A small drift is not made bigger by the cap.
         Assert.AreEqual(Math.Atan(0.1 / 9.81) * 180 / Math.PI, FinalDescent.TiltDegrees(0.1, 9.81, 10), 1e-12);
     }
+
+    [Test]
+    public void TheThrottleErrorKeepsBrakingFully_ButCatchesUpSlowlyWhenTooSlow()
+    {
+        Assert.AreEqual(3.0, FinalDescent.ThrottleError(3.0), 1e-12);
+        Assert.AreEqual(0.0, FinalDescent.ThrottleError(0.0), 1e-12);
+        Assert.AreEqual(-FinalDescent.MaxCatchUp, FinalDescent.ThrottleError(-2.0), 1e-12);
+        Assert.AreEqual(-0.1, FinalDescent.ThrottleError(-0.1), 1e-12);
+        Assert.AreEqual(0.0, FinalDescent.ThrottleError(double.NaN), 1e-12);
+    }
 }

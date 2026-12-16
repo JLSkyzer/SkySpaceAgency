@@ -690,3 +690,7 @@ Lancer avec **Prévoir le retour** activé, et les points de récupération de R
 
 - [ ] Le booster ralentit sans remonter ni couper les moteurs avant le toucher (lignes `[LandingBurn] braking`, toutes les 0,5 s sous 150 m : la vitesse verticale reste vers le bas).
 - [ ] Vu en jeu le 2026-12-16 : le booster atterrit debout (section 40).
+
+## 42. Pas de reprise de vitesse avant le toucher (2026-12-16)
+
+- [ ] Le booster ralentit sans jamais reprendre de la vitesse entre la fin du freinage et le toucher (lignes `touchdown watch`, qui donnent maintenant aussi la poussée : `down` ne remonte pas, la poussée ne plonge pas puis ne remonte pas).

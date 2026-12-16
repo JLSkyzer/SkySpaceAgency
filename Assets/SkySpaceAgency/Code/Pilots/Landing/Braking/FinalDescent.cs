@@ -59,6 +59,14 @@ namespace SkySpaceAgency.Landing.Braking
             return upUnit * Math.Cos(tilt) - drift * Math.Sin(tilt);
         }
 
+        // How much slower than its speed profile the vessel may be before the throttle goes under the hover thrust, in m/s
+        // of speed error: it then picks the speed back up at no more than this many m/s². Catching up fully made the
+        // booster brake to a near stop, speed up, then brake again.
+        public const double MaxCatchUp = 0.25;
+
+        // The speed error (wanted from the profile, positive = too fast) the throttle acts on in the final descent.
+        public static double ThrottleError(double speedError) => double.IsNaN(speedError) ? 0 : Math.Max(speedError, -MaxCatchUp);
+
         // Share of the computed throttle to apply when the vessel points alignmentErrorDegrees
         // away from the aim: cos(error), 0 from 90° on (or when unknown).
         public static double ThrustFactor(double alignmentErrorDegrees)

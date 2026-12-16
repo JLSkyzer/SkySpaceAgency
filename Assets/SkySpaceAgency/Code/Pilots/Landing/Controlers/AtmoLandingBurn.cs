@@ -65,7 +65,11 @@ namespace SkySpaceAgency.Landing
         // Within this of the stop speed the extra braking fades out, down to a hover at the stop speed, so the speed
         // settles on it instead of running through it (the vessel climbed, the engines cut, then it fell and relit).
         public const double flare_mps = 6;
-        // Slower than the stop speed: the share of the speed gap, in 1/s, made up by going under the hover thrust.
+        // Slower than the stop speed by no more than this: the hover thrust exactly, so the speed is held and never picked
+        // up again (re-accelerating to the stop speed was the second, gentler "jump" of the last metres).
+        public const double hold_band_mps = 1.0;
+        // Slower still: the share of the speed gap, in 1/s, taken off the hover thrust so a hover that is a little high
+        // cannot stall the descent.
         public const double hold_gain_per_s = 1.5;
 
         /// <summary>The vertical thrust share (of the maximum thrust) to apply: the planned one far above the stop speed, fading
@@ -77,7 +81,9 @@ namespace SkySpaceAgency.Landing
                 return planned;
             if (excess >= 0)
                 return hover + (Math.Max(planned, hover) - hover) * (excess / flare_mps);
-            return Math.Max(0, hover + hold_gain_per_s * excess / max_accel);
+            if (excess >= -hold_band_mps)
+                return hover;
+            return Math.Max(0, hover + hold_gain_per_s * (excess + hold_band_mps) / max_accel);
         }
 
         readonly LandingPilot landing;

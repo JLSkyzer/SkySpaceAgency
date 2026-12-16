@@ -40,8 +40,9 @@ namespace SkySpaceAgency.Landing
                 double lean = Vector3d.Angle(nose, up.vector.normalized);
                 double spin = current_vessel.GetAngularSpeed().vector.magnitude * 180 / Math.PI;
                 logger.LogInfo(string.Format(CultureInfo.InvariantCulture,
-                    "[Landing] touchdown watch ({0}): height {1:0.0} m, sideways {2:0.00} m/s, down {3:0.00} m/s, leaning {4:0.0}° off the vertical, spinning {5:0.0}°/s, landed {6}",
-                    stage, altitude, horizontal, -velocity.vector.y, lean, spin, current_vessel.VesselComponent.LandedOrSplashed));
+                    "[Landing] touchdown watch ({0}): height {1:0.0} m, sideways {2:0.00} m/s, down {3:0.00} m/s, leaning {4:0.0}° off the vertical, spinning {5:0.0}°/s, throttle {7:0} %, landed {6}",
+                    stage, altitude, horizontal, -velocity.vector.y, lean, spin, current_vessel.VesselComponent.LandedOrSplashed,
+                    current_vessel.GetThrottle() * 100));
             }
             catch (Exception e)
             {
