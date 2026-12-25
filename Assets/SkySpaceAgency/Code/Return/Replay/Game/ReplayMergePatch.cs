@@ -17,6 +17,8 @@ namespace SkySpaceAgency.Return.Replay.Game
         /// <summary>The booster's in-flight copy as the mission checkpoint holds it (null when there is none).</summary>
         public SerializedAssembly Copy;
         public string Guid;
+        /// <summary>The outcome's name (Landed, Splashed, Recovered, Lost), read before the original ran.</summary>
+        public string Outcome;
     }
 
     /// <summary>
@@ -41,6 +43,15 @@ namespace SkySpaceAgency.Return.Replay.Game
         {
             Type type = AccessTools.TypeByName(ReduxTypeName);
             return type == null ? null : AccessTools.Method(type, MethodName);
+        }
+
+        /// <summary>Removes the patch (tests).</summary>
+        public static void Uninstall()
+        {
+            if (!_installed) return;
+            MethodBase target = Target();
+            if (target != null) new Harmony(ModIdentity.ModId + ".replay").Unpatch(target, HarmonyPatchType.All, ModIdentity.ModId + ".replay");
+            _installed = false;
         }
 
         public static void Install()
@@ -68,12 +79,20 @@ namespace SkySpaceAgency.Return.Replay.Game
         }
 
         // The prefix only looks: the original always runs.
-        static void Prefix(SerializedSavedGame mission, IGGuid stageGuid, out MergeState __state)
+        // __args is read here, in the prefix, and nowhere else: Harmony writes the whole array back to the parameters after a patch
+        // that uses it, and in the postfix that wrote a default value over the out parameter "result" (2026-12-25: Redux's
+        // CompleteReplay then hit a null RecoveredResources and the mission was never reloaded). Before the original runs the
+        // out parameters are unset anyway, so the write-back is harmless here.
+        static void Prefix(SerializedSavedGame mission, IGGuid stageGuid, object[] __args, out MergeState __state)
         {
             __state = null;
             try
             {
-                var state = new MergeState { Guid = stageGuid.ToString() };
+                var state = new MergeState
+                {
+                    Guid = stageGuid.ToString(),
+                    Outcome = __args != null && __args.Length > 3 ? __args[3]?.ToString() : null,
+                };
                 SerializedAssembly[] vessels = mission?.Vessels;
                 if (vessels != null)
                 {
@@ -88,12 +107,12 @@ namespace SkySpaceAgency.Return.Replay.Game
             }
         }
 
-        static void Postfix(SerializedSavedGame mission, SerializedAssembly terminalStage, IGGuid stageGuid, object[] __args, bool __result, MergeState __state)
+        static void Postfix(SerializedSavedGame mission, SerializedAssembly terminalStage, IGGuid stageGuid, bool __result, MergeState __state)
         {
             try
             {
                 if (!__result || __state == null || mission == null) return;
-                string outcome = __args != null && __args.Length > 3 ? __args[3]?.ToString() : null;
+                string outcome = __state.Outcome;
                 string guid = __state.Guid;
 
                 FlightRecord flight = FlightRecordingGlue.FinishForMerge(guid, outcome);

@@ -239,6 +239,29 @@ public class ReplayMergePatchTargetTests
         string[] names = m.GetParameters().Select(p => p.Name).ToArray();
         CollectionAssert.AreEqual(new[] { "mission", "terminalStage", "stageGuid", "outcome", "result", "error" }, names);
     }
+
+    // 2026-12-25 regression: a postfix that took __args made Harmony write a default value over the out parameter "result",
+    // so Redux's CompleteReplay read a null RecoveredResources and never reloaded the mission.
+    [Test] public void PatchedMerge_StillHandsBackTheResult_AndTheError()
+    {
+        System.Reflection.MethodBase m = SkySpaceAgency.Return.Replay.Game.ReplayMergePatch.Target();
+        Assert.IsNotNull(m);
+        SkySpaceAgency.Return.Replay.Game.ReplayMergePatch.Install();
+        try
+        {
+            var mission = new KSP.Sim.SerializedSavedGame { Vessels = new KSP.Sim.SerializedAssembly[0] };
+            object lost = Enum.Parse(m.GetParameters()[3].ParameterType.GetElementType() ?? m.GetParameters()[3].ParameterType, "Lost");
+            var args = new object[] { mission, null, KSP.Sim.impl.IGGuid.NewGuid(), lost, null, null };
+            bool ok = (bool)m.Invoke(null, args);
+            Assert.IsTrue(ok, "TryReconcile refused: " + args[5]);
+            object result = args[4];
+            Assert.IsNotNull(result);
+            object resources = result.GetType().GetProperty("RecoveredResources").GetValue(result);
+            Assert.IsNotNull(resources, "the out parameter 'result' was clobbered by the patch");
+            Assert.AreEqual(string.Empty, args[5]);
+        }
+        finally { SkySpaceAgency.Return.Replay.Game.ReplayMergePatch.Uninstall(); }
+    }
 }
 
 public class ReturnStageNoteTests

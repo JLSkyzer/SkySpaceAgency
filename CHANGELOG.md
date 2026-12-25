@@ -4,6 +4,7 @@
 
 ### Booster replay and return leftovers (2026-12-25; not yet checked in game)
 
+- **Fixed the same day, after the first in-game try:** recovering the booster with the replay on crashed Redux's recovery code (null `RecoveredResources`) and left you in the control center instead of back on the upper stage. The merge patch was rewriting the merge result through Harmony's `__args`. A test now calls the patched method and checks its outputs.
 - **Flight recording (R4b.1).** While the Return flies the booster in Redux's recovery flight, the mod writes its flight (5 Hz, in the body's rotating frame: pose, throttle, legs) to `<mod>/flights/flight_<record>.json`. Switch `return.record_flights` (on); the 10 newest files are kept. The new `flights` folder must be kept when installing.
 - **Replay of the booster (R4b.2) and the landed booster at its touchdown time (R4b.3).** Off by default (`return.replay_booster`). On, the mod patches Redux's merge of the finished flight so the booster's in-flight copy stays in the mission; it is driven along the recording while you can see it (`return.replay_range_km`, 20 km), then the booster stands landed from its touchdown time. Without a readable flight file, or if the patch cannot be armed, Redux's own merge runs as before. Lines `[Replay] ...` in the log.
 - **Start Return on taking control (R4).** The Return tab switch now works (`return.start_on_control`, off by default): taking the booster after a separation starts the Return at once.
