@@ -2,6 +2,7 @@
 
 ## Unreleased (SkySpaceAgency)
 
+- The **Touch Down** button of the Land tab is refused when the vessel could not stop before the ground at its current speed and height (for example pressed from orbit, which burnt about 2,100 m/s of Δv against a speed profile meant for the last kilometres). The status pill says why and points to Brake, which plans the descent. Near the ground, where a stop is still possible, it works as before.
 ### Booster replay and return leftovers (2026-12-25; not yet checked in game)
 
 - **Fixed the same day, after the first in-game try:** recovering the booster with the replay on crashed Redux's recovery code (null `RecoveredResources`) and left you in the control center instead of back on the upper stage. The merge patch was rewriting the merge result through Harmony's `__args`. A test now calls the patched method and checks its outputs.

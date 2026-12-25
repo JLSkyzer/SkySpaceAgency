@@ -23,6 +23,17 @@ namespace SkySpaceAgency.Landing.Braking
             return speed <= StoppingSpeed(height, Sanitize(accel), gravity) + touchDownSpeed;
         }
 
+        // The Touch Down button: null when the stop is still possible, otherwise why not. Pressed from
+        // orbit it would burn all the Δv against a speed profile meant for the last kilometres.
+        public static string TouchDownRefusal(double speed, double height, double accel, double gravity, double touchDownSpeed)
+        {
+            if (CanStop(speed, height, accel, gravity, touchDownSpeed))
+                return null;
+            if (!(Sanitize(accel) > gravity))
+                return "Touch Down refused: the active engines cannot lift this vessel against gravity here.";
+            return $"Touch Down refused: at {speed:n0} m/s and {height:n0} m even full thrust cannot stop before the ground. Use Brake, which plans the descent.";
+        }
+
         // Speed that a net deceleration of (accel - gravity) cancels over the given height.
         static double StoppingSpeed(double height, double accel, double gravity)
         {

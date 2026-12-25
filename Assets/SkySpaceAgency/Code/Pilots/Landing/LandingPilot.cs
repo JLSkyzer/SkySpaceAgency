@@ -270,6 +270,33 @@ namespace SkySpaceAgency.Landing
             }
         }
 
+        // The Touch Down button (Land tab): final descent now, unless the vessel could not stop in time.
+        // Sets last_error when refused.
+        public bool TryTouchDownNow()
+        {
+            if (current_vessel?.VesselComponent == null || current_vessel.VesselVehicle == null)
+            {
+                last_error = "No active vessel.";
+                return false;
+            }
+            burn_dV.Compute_Thrust();
+            string refusal = DescentEnvelope.TouchDownRefusal(current_vessel.VesselVehicle.SurfaceSpeed, current_vessel.GetApproxAltitude(),
+                burn_dV.active_dv, current_vessel.VesselComponent.graviticAcceleration.magnitude, settings.touch_down_speed.V);
+            if (refusal != null)
+            {
+                last_error = refusal;
+                logger.LogInfo($"[Landing] {refusal}");
+                return false;
+            }
+            last_error = "";
+            if (!isRunning)
+                isRunning = true;
+            if (!isRunning || mode == Mode.Parachute)
+                return false;
+            setMode(Mode.TouchDown);
+            return true;
+        }
+
         public void nextMode()
         {
             // start

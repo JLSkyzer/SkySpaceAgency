@@ -28,6 +28,10 @@ namespace SkySpaceAgency.AppUI.Localisation
               "Impossible de lire la traînée du vaisseau (pas de données sur ses pièces, ou il ne bouge pas).");
             t("The vessel's drag area is zero.", "La surface de traînée du vaisseau est nulle.");
             t("The vessel has no orbit.", "Le vaisseau n'a pas d'orbite.");
+            t("Touch Down refused: the active engines cannot lift this vessel against gravity here.",
+              "Toucher refusé : les moteurs actifs ne peuvent pas soulever ce vaisseau ici.");
+            t("Touch Down refused: at {0} m/s and {1} m even full thrust cannot stop before the ground. Use Brake, which plans the descent.",
+              "Toucher refusé : à {0} m/s et {1} m, même à pleine poussée le vaisseau ne peut pas s'arrêter avant le sol. Utilisez Freinage, qui planifie la descente.");
             t("Already landed.", "Déjà posé.");
             t("Not on a collision course yet: deorbit first, then start the landing with stage {0}.",
               "Pas encore sur une trajectoire de collision : désorbitez d'abord, puis lancez l'atterrissage avec l'étage {0}.");

@@ -451,9 +451,7 @@ namespace SkySpaceAgency.AppUI
         void OnTouchDown()
         {
             if (_pilot == null || ParachuteLanding) return;
-            _pilot.isRunning = true;
-            if (_pilot.isRunning && _pilot.mode != LandingPilot.Mode.Parachute)
-                _pilot.setMode(LandingPilot.Mode.TouchDown);
+            _pilot.TryTouchDownNow();   // refused when it cannot stop: last_error shows in the status pill
         }
 
         void UpdateButtons()
