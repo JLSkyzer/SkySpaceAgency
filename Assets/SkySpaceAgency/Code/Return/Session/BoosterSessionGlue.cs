@@ -49,7 +49,14 @@ namespace SkySpaceAgency.Return.Session
                         Pause("Redux saved the booster: game paused. Take the booster with Redux's Fly, then start the Return.");
                         break;
                     case BoosterAction.PauseOnBooster:
-                        Pause("on the booster: game paused. Start the Return on the Return tab, it unpauses.");
+                        if (ReturnSessionSettings.StartOnControl.V)
+                        {
+                            Pause("on the booster: game paused, starting the Return (\"Start Return on taking control\" is on).");
+                            bool started = Pilot.Game.ReturnPilot.Instance?.TryStart() ?? false;
+                            logger.LogInfo("[Return] session: start on taking control -> " + (started ? "starting" : "refused, the reasons are on the Return tab"));
+                        }
+                        else
+                            Pause("on the booster: game paused. Start the Return on the Return tab, it unpauses.");
                         break;
                     case BoosterAction.BackOnUpper:
                         Pause("back on the upper stage: game paused. Lift goes on when you unpause.");

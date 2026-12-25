@@ -50,10 +50,20 @@ namespace SkySpaceAgency.AppUI.Localisation
               "* L'atterrissage est forfaitaire : {0}, pas une poussée calculée. « Δv à garder » le compte, sans freinage de rentrée : Atterrir fait la rentrée et l'atterrissage et dimensionne ses poussées.");
             t("Land's boost-back reserve", "la réserve de boostback d'Atterrir");
             t("{0} m/s, Land's boost-back reserve", "{0} m/s, la réserve de boostback d'Atterrir");
-            t("Planned, not built: starting on taking control, recording the booster, ditching at sea. Return flies from the Start button, once a place is chosen.",
-              "Prévu, pas encore fait : départ à la prise en main, enregistrement du booster, amerrissage. Le retour se lance avec Démarrer, une fois un lieu choisi.");
-            t("Start flies the return, then Land takes it down (untested in game). Planned: auto-start, recording, ditching",
-              "Démarrer fait le retour, puis Atterrir le pose (non testé en jeu). Prévu : départ auto, enregistrement, amerrissage");
+            t("Planned, not built: ditching at sea. Return flies from the Start button, once a place is chosen.",
+              "Prévu, pas encore fait : l'amerrissage. Le retour se lance avec Démarrer, une fois un lieu choisi.");
+            t("Start flies the return, then Land takes it down (untested in game). Planned: ditching at sea",
+              "Démarrer fait le retour, puis Atterrir le pose (non testé en jeu). Prévu : l'amerrissage");
+            t("Replay the booster while in view", "Rejouer le booster tant qu'il est en vue");
+            t("Replay range", "Portée du rejeu");
+            t("After a separation, taking the booster with Redux's Fly starts the Return at once instead of waiting for the Return button",
+              "Après une séparation, prendre le booster avec Fly de Redux lance le retour tout de suite, sans attendre le bouton Retour");
+            t("Writes the booster's flight to the mod's flights folder while the Return flies it (5 Hz, nothing changes on screen)",
+              "Écrit le vol du booster dans le dossier flights du mod pendant que le retour le pilote (5 Hz, rien ne change à l'écran)");
+            t("After the Return, the booster keeps flying its recorded flight in the mission while you can see it, then stands landed from its touchdown time. Off: Redux's own merge (the booster is only there once landed). Not tested in game yet",
+              "Après le retour, le booster rejoue son vol enregistré dans la mission tant que vous le voyez, puis reste posé à partir de l'heure de son toucher. Éteint : la fusion de Redux (le booster n'est là qu'une fois posé). Pas encore testé en jeu");
+            t("The replay of the booster ends when it is farther than this from the vessel you fly",
+              "Le rejeu du booster s'arrête quand il est plus loin que ça du vaisseau que vous pilotez");
             t("Planned: not built yet, so this switch does nothing", "Prévu : pas encore fait, cet interrupteur ne fait rien");
             t("keep-out cone", "cône interdit");
             t("flip + boostback", "retournement + boostback");

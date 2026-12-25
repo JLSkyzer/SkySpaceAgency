@@ -235,3 +235,24 @@ what is needed to verify it, R4b.2 and R4b.3 stay behind their default-off setti
 R4b.1 (spec section 4) first: it changes nothing for the player and gives the data for everything else (and for R5, R7).
 R4b.2 after the user has seen the files. R4b.3 after R4b.2 is accepted. The plan file for R4b.1 is the next step
 (`docs/superpowers/plans/`), written when this spec is approved.
+
+## 11. As built (2026-12-25)
+
+Built in one pass on the user's request ("fais tout d'un coup et je testerai à la fin"); nothing verified in game.
+
+- **Pure code** in `Code/Return/Replay/`: `FlightRecord`, `FlightFile`, `FlightRecorder`, `ReplayClock`, `ReplaySampler`, `ReplayRange`,
+  `MergePolicy`, `PendingBooster`, `LandedSwap`, `ReplaySettings`; tests in `Assets/Tests/Return/ReplayTests.cs`.
+- **Game glue** in `Code/Return/Replay/Game/`: `FlightRecordingGlue`, `ReplayMergePatch`, `BoosterReplayGlue`, `ReplayFiles`; ticks and the
+  patch are armed in `SkySpaceAgencyPlugin` (`FlightsFolder` = `<mod>/flights`, to keep at install).
+- **Patch** (question 1): a Harmony **prefix** keeps the in-flight copy found in `mission.Vessels` (same GUID as the stage), a **postfix**
+  puts it back in place of the terminal stage and stores that terminal stage in `pending_<record>.json`. The original method always runs,
+  so resources, status and the checkpoint load stay Redux's. A test resolves the method and its parameter names in the project's `Ksp2Redux.dll`.
+- **Driver** (question 2): the copy is forced to `AtRest` and its pose, rotation and velocity are written every frame (Rigidbody, orbiter,
+  position and rotation drivers), because `FloatingOrigin` may switch an `AtRest` vessel with ground under it and within 2 km to real physics.
+- **Effects** (question 3): throttle through `ApplyFlightCtrlState` plus `EngineService` ignite/cut, legs through `toggleExtend`. **Grid fins are not
+  recorded** (always 0): nothing in the game exposes them as a state worth replaying yet.
+- **Clock**: the anchor is the UT at which the driver first finds the copy (`Adopted`), saved in the pending file so a reload keeps the mapping.
+- **Spawn** (question 4): `CreateVesselSimObject` with the stored terminal stage; if a vessel still has its GUID, a new GUID is used.
+- **Question 6**: if the copy is gone when the driver starts, the replay ends (`CopyInvalid`) and the landed booster still appears at its time.
+- **Settings**: `return.record_flights` (on), `return.replay_booster` (off), `return.replay_range_km` (20), `return.start_on_control` (off), all with
+  controls in the Return tab.

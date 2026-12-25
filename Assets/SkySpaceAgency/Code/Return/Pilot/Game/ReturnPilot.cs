@@ -134,7 +134,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
         // The last clearance read, what the gate looks at.
         GateRead gate_read = GateRead.Failed;
         ClearanceResult gate_result;
-        double read_UT = double.NaN, next_read_UT;
+        double read_UT = double.NaN, next_read_UT, next_case_UT;
         double read_plume_error_deg = double.NaN; // angle between the plume the engines have now and the planned one (NaN: unknown)
         Vec3? read_direction;          // the planned plume direction's thrust axis (Zup) the read was made for
         string last_clearance_key;
@@ -362,6 +362,7 @@ namespace SkySpaceAgency.Return.Pilot.Game
             read_direction = null;
             read_plume_error_deg = double.NaN;
             next_read_UT = 0;
+            next_case_UT = 0;
             last_clearance_key = null;
             last_gate_key = null;
             HandedOff = false;

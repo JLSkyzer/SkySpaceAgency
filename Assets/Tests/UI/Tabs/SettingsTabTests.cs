@@ -256,14 +256,15 @@ public class SettingsTabTests
         Assert.IsNull(tab.Hud);
         StringAssert.Contains("Planned", tab.PlannedPill.Text);
         StringAssert.StartsWith("Planned", tab.Page.Actions.Note);
-        // R2.5: the booster box, the recovery line and the tiles are live now; the three planned switches are what stays disabled.
-        Assert.AreEqual(3, tab.DisabledControls.Count);
+        // R2.5: the booster box, the recovery line and the tiles are live now; only the ditching switch is still planned and disabled
+        // (start on control, recording and replay are real settings since R4/R4b).
+        Assert.AreEqual(1, tab.DisabledControls.Count);
         foreach (var e in tab.DisabledControls)
             Assert.IsFalse(e.enabledSelf, e.GetType().Name);
         foreach (var b in tab.Page.Actions.Buttons)
             Assert.IsFalse(b.enabledSelf, b.Text);
-        foreach (var s in tab.Page.Query<AppSwitch>().ToList())
-            Assert.IsFalse(s.enabledInHierarchy, "switch enabled");
+        foreach (var s in tab.DisabledControls.OfType<AppSwitch>())
+            Assert.IsFalse(s.enabledInHierarchy, "planned switch enabled");
         Assert.AreEqual(ReturnTab.Phases.Length, tab.Page.Timeline.Model.Steps.Count);
         Assert.AreEqual("—", tab.KeepTile.Value);
         Assert.AreEqual("—", tab.SeparateTile.Value);
@@ -278,8 +279,7 @@ public class SettingsTabTests
         var tab = new ReturnTab(AppTabContext.Editor());
         tab.Build();
         StringAssert.Contains("Start flies the return", tab.PlannedPill.Text);
-        StringAssert.Contains("auto-start", tab.PlannedPill.Text);
-        StringAssert.Contains("recording", tab.PlannedPill.Text);
+        StringAssert.Contains("ditching", tab.PlannedPill.Text);
         foreach (var e in tab.DisabledControls)
         {
             Assert.IsInstanceOf<AppSwitch>(e);

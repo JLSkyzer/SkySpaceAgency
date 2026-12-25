@@ -158,8 +158,7 @@ public class ReturnLiveModelTests
     {
         StringAssert.Contains("Start flies the return", ReturnLiveModel.PlannedPillText);
         StringAssert.Contains("Planned", ReturnLiveModel.PlannedPillText);
-        StringAssert.Contains("auto-start", ReturnLiveModel.PlannedPillText);
-        StringAssert.Contains("recording", ReturnLiveModel.PlannedPillText);
+        StringAssert.Contains("ditching", ReturnLiveModel.PlannedPillText);
         Assert.AreEqual(ReturnLiveModel.PlannedPillText, ReturnTab.PlannedMessage);
         StringAssert.Contains("Planned", ReturnLiveModel.PlannedSwitchTip);
         StringAssert.Contains("Start button", ReturnLiveModel.PlannedSwitchesNote);

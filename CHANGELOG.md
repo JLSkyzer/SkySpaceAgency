@@ -2,6 +2,14 @@
 
 ## Unreleased (SkySpaceAgency)
 
+### Booster replay and return leftovers (2026-12-25; not yet checked in game)
+
+- **Flight recording (R4b.1).** While the Return flies the booster in Redux's recovery flight, the mod writes its flight (5 Hz, in the body's rotating frame: pose, throttle, legs) to `<mod>/flights/flight_<record>.json`. Switch `return.record_flights` (on); the 10 newest files are kept. The new `flights` folder must be kept when installing.
+- **Replay of the booster (R4b.2) and the landed booster at its touchdown time (R4b.3).** Off by default (`return.replay_booster`). On, the mod patches Redux's merge of the finished flight so the booster's in-flight copy stays in the mission; it is driven along the recording while you can see it (`return.replay_range_km`, 20 km), then the booster stands landed from its touchdown time. Without a readable flight file, or if the patch cannot be armed, Redux's own merge runs as before. Lines `[Replay] ...` in the log.
+- **Start Return on taking control (R4).** The Return tab switch now works (`return.start_on_control`, off by default): taking the booster after a separation starts the Return at once.
+- **Return refusals by stage.** A refusal for lack of Δv now adds a line listing each stage's Δv and its share of what the Return needs.
+- **Return case read at 5 Hz** instead of every frame (R2.3 review point).
+
 ### Booster landing: one steady slowdown to the ground (2026-12-16; not yet checked in game)
 
 - **No more plateau.** The last metres no longer cruise at about 5 m/s. The burn now hands over at about 9.7 m/s at 50 m, and a single profile of 1 m/s² takes the speed down to 1 m/s, reached 2 m above the contact, then to the ground. The thrust is the hover thrust plus that slowdown, and under the profile it holds the hover, so the speed only goes down.

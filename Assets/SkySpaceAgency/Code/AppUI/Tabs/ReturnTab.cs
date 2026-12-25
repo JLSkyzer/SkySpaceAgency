@@ -4,6 +4,8 @@ using SkySpaceAgency.Landing;
 using SkySpaceAgency.Lift;
 using SkySpaceAgency.Return.Pilot;
 using SkySpaceAgency.Return.Pilot.Game;
+using SkySpaceAgency.Return.Replay;
+using SkySpaceAgency.Return.Session;
 using UnityEngine.UIElements;
 using SkySpaceAgency.AppUI.Localisation;
 
@@ -125,9 +127,20 @@ namespace SkySpaceAgency.AppUI
             _impactBlock.style.display = DisplayStyle.None;
             booster.Add(_impactBlock);
 
-            // Planned (R4, R5): no settings key behind them, so they stay disabled and say so.
-            booster.Add(Planned(new AppSwitch("Start Return on taking control", false)));
-            booster.Add(Planned(new AppSwitch("Record the booster", false)));
+            // Real settings: start on taking control (R4) and the flight recording and replay of the booster (R4b).
+            var autoStart = AppBind.Switch("Start Return on taking control", ReturnSessionSettings.StartOnControl);
+            autoStart.SetTip("After a separation, taking the booster with Redux's Fly starts the Return at once instead of waiting for the Return button");
+            booster.Add(autoStart);
+            var record = AppBind.Switch("Record the booster", ReplaySettings.RecordFlights);
+            record.SetTip("Writes the booster's flight to the mod's flights folder while the Return flies it (5 Hz, nothing changes on screen)");
+            booster.Add(record);
+            var replay = AppBind.Switch("Replay the booster while in view", ReplaySettings.ReplayBooster);
+            replay.SetTip("After the Return, the booster keeps flying its recorded flight in the mission while you can see it, then stands landed from its touchdown time. Off: Redux's own merge (the booster is only there once landed). Not tested in game yet");
+            booster.Add(replay);
+            var range = AppBind.Slider("Replay range", ReplaySettings.RangeKm, v => v.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " km", 1);
+            range.SetTip("The replay of the booster ends when it is farther than this from the vessel you fly");
+            booster.Add(range);
+            // Planned, no settings key behind it: it stays disabled and says so.
             booster.Add(Planned(new AppSwitch("Ditch at sea if short", false)));
             booster.Add(new AppNote(ReturnLiveModel.PlannedSwitchesNote));
             page.Plan.Add(booster);

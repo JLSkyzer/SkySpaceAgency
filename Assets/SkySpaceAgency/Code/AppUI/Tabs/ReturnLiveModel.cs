@@ -116,10 +116,10 @@ namespace SkySpaceAgency.AppUI
         // ---- the planned switches ----
 
         public const string PlannedSwitchesNote =
-            "Planned, not built: starting on taking control, recording the booster, ditching at sea. Return flies from the Start button, once a place is chosen.";
+            "Planned, not built: ditching at sea. Return flies from the Start button, once a place is chosen.";
 
         public const string PlannedPillText =
-            "Start flies the return, then Land takes it down (untested in game). Planned: auto-start, recording, ditching";
+            "Start flies the return, then Land takes it down (untested in game). Planned: ditching at sea";
 
         /// <summary>The tooltip of a switch that belongs to a later step of the roadmap.</summary>
         public const string PlannedSwitchTip = "Planned: not built yet, so this switch does nothing";

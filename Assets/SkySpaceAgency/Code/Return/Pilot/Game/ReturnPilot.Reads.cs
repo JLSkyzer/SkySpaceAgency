@@ -139,6 +139,14 @@ namespace SkySpaceAgency.Return.Pilot.Game
             {
                 all = Budget.Reasons();
                 refusal = all.Count > 0 ? "Return: " + all[0] : "Return: the budget is not feasible.";
+                if (Budget.Has(ReturnRefusalKind.DeltaV))
+                {
+                    // Where the shortfall is: each stage's Δv against what the Return needs.
+                    VesselComponent stageVessel = vessel;
+                    double needed = Budget.NeededDv;
+                    string byStage = Safe(() => ReturnStageNote.Build(ReadStageDv(stageVessel), needed), null);
+                    if (byStage != null) all.Add(byStage);
+                }
                 return false;
             }
 
@@ -235,6 +243,10 @@ namespace SkySpaceAgency.Return.Pilot.Game
         // Each cycle until the flip ends: the case follows the (moving) no-burn impact, with the hysteresis of the rules.
         void UpdateCase(VesselComponent vessel, double now)
         {
+            // Five times a second is plenty for a case that moves with the impact point (the estimate is the heavy part).
+            if (now < next_case_UT && now >= next_case_UT - 1)
+                return;
+            next_case_UT = now + 0.2;
             if (!ComputeCase(vessel, now, case_result, false, out ReturnCaseResult result, out _, out _, out _, out string problem))
             {
                 // A bad cycle keeps the last case; it is logged when it changes.
@@ -257,6 +269,17 @@ namespace SkySpaceAgency.Return.Pilot.Game
                 boost.Release();
                 boost = null;
             }
+        }
+
+        // The game's stage list (VesselDeltaV.StageInfo) as plain numbers, vacuum Δv.
+        static List<StageDvLine> ReadStageDv(VesselComponent vessel)
+        {
+            var list = new List<StageDvLine>();
+            var info = vessel?.VesselDeltaV?.StageInfo;
+            if (info == null) return list;
+            foreach (var s in info)
+                if (s != null) list.Add(new StageDvLine(s.Stage, s.DeltaVinVac));
+            return list;
         }
 
         readonly HashSet<string> logged_once = new HashSet<string>();

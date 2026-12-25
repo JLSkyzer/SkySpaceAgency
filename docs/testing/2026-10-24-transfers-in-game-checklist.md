@@ -699,3 +699,37 @@ Lancer avec **Prévoir le retour** activé, et les points de récupération de R
 
 - [ ] Le booster passe 50 m à environ 9-10 m/s et ralentit sans palier jusqu'à environ 1 m/s à 2 m du sol (lignes `touchdown watch` : `down` baisse régulièrement, poussée stable).
 - [ ] Ligne `[Landing] contact reading learned` après le toucher ; le contact se fait à 1-2 m/s.
+
+## 44. Rejeu du booster et booster posé à l'heure du toucher (2026-12-25)
+
+*Installé : voir le message de livraison. Rien n'est vérifié en jeu. Le rejeu est **désactivé par défaut** : l'activer pour les points 44.3 et suivants.*
+
+**44.1 Enregistrement (interrupteur « Record the booster », activé par défaut)**
+- [ ] Après un vol « Kevin » (séparation, Return, atterrissage), le dossier `<mod>/flights/` contient `flight_<id>.json` (un seul fichier pour le vol).
+- [ ] Log : `[Replay] recording started …`, un point toutes les 10 s (`recording N samples, S s`), puis `recording ended Landed, N samples over S s, touchdown UT …, written to …`. Compter environ 5 points par seconde.
+- [ ] Le jeu ne ralentit pas pendant l'enregistrement ; au-delà de 10 min le log dit que le plafond est atteint.
+- [ ] Abandon (Abort puis retour à la mission) : `recording ended Abandoned` et un fichier seulement s'il y a au moins 5 points.
+
+**44.2 Fusion quand le rejeu est désactivé**
+- [ ] Au démarrage : `[Replay] merge: patch armed on StageRecoveryReconciler.TryReconcile`. Sinon `was not found` : noter, le rejeu reste inactif.
+- [ ] Interrupteur « Replay the booster while in view » éteint : à la fin du vol `[Replay] merge: Landed for … replay switched off: Redux's merge as it is`, et le comportement est celui d'avant (booster posé là où il a atterri, tout de suite).
+
+**44.3 Rejeu (interrupteur allumé, portée 20 km)**
+- [ ] Après la fin du vol booster et le retour à la mission : `[Replay] merge: Landed for … copy kept in the mission, replay from UT …`.
+- [ ] La copie du booster est visible dans la mission à son point de séparation et **suit le vol enregistré** (descente, rallumages, retournement) à la même heure ; log `copy found, replay starts`.
+- [ ] La copie ne disparaît pas d'elle-même (pas détruite en rails sous l'atmosphère) et ne tombe pas comme un objet physique. Si elle disparaît : `copy found` absent, noter l'heure.
+- [ ] Panache du moteur et jambes qui sortent visibles pendant le rejeu (sinon : seul le mouvement est rejoué, noter).
+- [ ] Éloigner l'étage supérieur de plus de 20 km : `replay ended (OutOfRange)` et la copie est retirée ; un booster posé apparaît quand même à l'heure de son toucher.
+- [ ] Prendre la commande de la copie (passer dessus) : `replay ended (CopyInvalid)`, pas d'erreur.
+
+**44.4 Booster posé à l'heure du toucher**
+- [ ] À l'heure du toucher (pendant le rejeu : `replay ended (Touchdown)`), le booster posé remplace la copie : même nom, même endroit, pas de saut visible. Log `landed booster '…' appeared at UT …`.
+- [ ] Sauvegarder pendant le rejeu, quitter, recharger : le rejeu reprend à la bonne heure (`pending booster(s) read from disk`) et le booster apparaît à l'heure.
+- [ ] Charger une sauvegarde plus ancienne que la fusion : `record newer than the game … dropped`, aucun booster fantôme.
+- [ ] Un vol qui se termine en mer, récupéré ou perdu : rejeu seul, rien n'apparaît après (log `nothing appears afterwards`).
+- [ ] Si le même identifiant existe encore : `the landed booster gets a new one`, le booster apparaît quand même.
+
+**44.5 Réglages et onglet Return (R4)**
+- [ ] « Start Return on taking control » allumé : après la séparation, prendre le booster avec Fly de Redux démarre le Return tout seul (log `session: start on taking control -> starting`). Éteint : comportement de la section 36.
+- [ ] Un refus de Δv dans l'onglet Return ajoute une ligne « By stage: stage N … m/s (x % of the … needed) ».
+- [ ] « Ditch at sea if short » reste grisé (prévu).

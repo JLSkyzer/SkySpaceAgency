@@ -76,6 +76,9 @@ namespace SkySpaceAgency
         // The return places and each rocket's choice (places.json, Code/Return/PlaceFiles.cs). An install must keep it.
         internal static string PlacesFolder => Path.Combine(AssemblyFolder, "places");
 
+        // The booster flights recorded for the replay, and the boosters still owed to the mission (Code/Return/Replay). An install must keep it.
+        internal static string FlightsFolder => Path.Combine(AssemblyFolder, "flights");
+
 
         /// Singleton instance of the plugin class
         [PublicAPI] public static SkySpaceAgencyPlugin Instance { get; set; }
@@ -238,6 +241,7 @@ namespace SkySpaceAgency
 
             // The bridge to Redux's Stage Recovery: reads and logs only (plan 2026-11-20-stage-recovery-bridge).
             Bridge.StageBridge.Init();
+            SkySpaceAgency.Return.Replay.Game.ReplayMergePatch.Install();
 
             loaded = true;
         }
@@ -259,6 +263,8 @@ namespace SkySpaceAgency
         public override void OnCampaignUnloading()
         {
             Bridge.StageBridge.OnCampaignUnloading();
+            SkySpaceAgency.Return.Replay.Game.BoosterReplayGlue.Reset();
+            SkySpaceAgency.Return.Replay.Game.FlightRecordingGlue.Reset();
             if (app_window != null)
                 app_window.IsWindowOpen = false;
             window_hidden_by_scene = false;
@@ -353,6 +359,8 @@ namespace SkySpaceAgency
 
             Bridge.StageBridge.Tick();
             SkySpaceAgency.Return.Session.BoosterSessionGlue.Tick();
+            SkySpaceAgency.Return.Replay.Game.FlightRecordingGlue.Tick();
+            SkySpaceAgency.Return.Replay.Game.BoosterReplayGlue.Tick();
 
             // Since Redux 26w42a a mod is installed but disabled in every campaign that does not
             // enable its default feature (and in the main menu). Redux hides our AppBar button
